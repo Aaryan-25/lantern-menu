@@ -226,6 +226,11 @@ void panel_up(void);                         /* from a sub-page back to its pare
 void details_tick(void);                     /* run the chosen row's details command when it's due */
 void got_details(Row *r, bool ok, char *out);
 void open_panel(const char *target);
+int page_index(Tab *t, const char *name);    /* a page of T by name, or -1 */
+int root_page(Tab *t, int i);                /* the page in the left list that page I belongs to */
+void value_out(Row *r, Live *lv, char *buf, int n);   /* a row's picked value, as shown */
+
+/* screens/panel_draw.c */
 unsigned char *panel_picture(void);
 
 /* screens/info.c */

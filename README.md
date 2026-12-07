@@ -60,7 +60,8 @@ src/
 ├── conf.c, conf.h  reads lantern.conf; a broken line becomes a MISTAKES row, never a crash
 ├── screens/        WHAT to show: each paints a picture in memory
 │   ├── menu.c      the menu and SLUMBER
-│   ├── panel.c     FATE: tabs, pages, rows
+│   ├── panel.c     FATE: what it does (tabs, pages, sub-pages, rows, applying)
+│   ├── panel_draw.c  FATE: how it looks (the rows, the pane on the right)
 │   ├── info.c      the guide reader
 │   ├── picture.c   the picture on the right (moon, an image, or a script's picture)
 │   └── alert.c     red alert
