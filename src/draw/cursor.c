@@ -16,9 +16,11 @@ void diamond(unsigned char *rgba, float *gray, int W, int H, float cx, float cy,
     }
 }
 
-/* once a frame: in the menu the lamp goes to the chosen word; elsewhere to where the screen last said (lamp_row) */
+/* once a frame: for 3 seconds after the mouse moves, the lamp follows the pointer; otherwise, in the menu it goes
+   to the chosen word, elsewhere to where the screen last said (lamp_row) */
 void cursor_follow(void) {
-    if (S.mode == M_MENU) {
+    if (now() - S.mouse_t < 3) { S.lamp_goal[0] = S.mouse[0]; S.lamp_goal[1] = S.mouse[1]; }
+    else if (S.mode == M_MENU) {
         float y0, step; menu_layout(&y0, &step);
         S.lamp_goal[0] = 0.09f - 0.035f - menu_px() * 0.95f / S.W * 0.5f; S.lamp_goal[1] = y0 + S.sel * step + menu_px() / S.H * 0.5f;
     } else { S.lamp_goal[0] = S.lamp_row[0] / S.W; S.lamp_goal[1] = S.lamp_row[1] / S.H; }

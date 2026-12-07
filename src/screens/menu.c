@@ -111,6 +111,10 @@ unsigned char *menu_picture(void) {
     if (S.sandy) for (int i = 0; i < S.nitems; i++) drawn_add(S.items[i].word, S.W * 0.09f, S.H * 0.3f + i * 40);
     memset(S.crisp, 0, (size_t) S.W * S.H * 4);
     float y0, step; menu_layout(&y0, &step);
+    for (int i = 0; i < S.nitems; i++) {                  /* where each word is, for the mouse */
+        float y = S.H * (y0 + i * step) + menu_px() / 2;
+        hit_add(H_MENU, i, 0, 0, y - S.H * step / 2, S.W * 0.09f + text_width(S.items[i].word, menu_px()) + menu_px(), y + S.H * step / 2);
+    }
     if (!S.sandy) for (int i = 0; i < S.nitems; i++) {
         bool on = i == S.sel; float y = S.H * (y0 + i * step) + menu_px() / 2;
         draw_text(S.crisp, NULL, S.W, S.H, S.W * 0.09f, y, S.items[i].word, on ? S.t_pale : S.t_mist, menu_px(), 'l', 1);

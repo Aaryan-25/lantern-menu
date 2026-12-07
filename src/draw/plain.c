@@ -62,10 +62,12 @@ void plain_render(void) {
     /* the screen's picture */
     SDL_SetTextureAlphaModFloat(S.ptex, fminf(1, fmaxf(0, S.crisp_alpha)));
     SDL_RenderTexture(S.ren, S.ptex, NULL, NULL);
-    /* the night light: multiply everything by a warm colour */
-    if (S.night_on) {
+    /* the night light (a warm colour) and the yin-yang's dark: multiply everything by it */
+    if (S.night_on || S.light < 1) {                       /* night light, and the dark of the paper turning over */
+        float l = S.light, n[3] = { 1, 1, 1 };
+        if (S.night_on) for (int i = 0; i < 3; i++) n[i] = S.night[i];
         SDL_SetRenderDrawBlendMode(S.ren, SDL_BLENDMODE_MOD);
-        SDL_SetRenderDrawColor(S.ren, (Uint8) (S.night[0] * 255), (Uint8) (S.night[1] * 255), (Uint8) (S.night[2] * 255), 255);
+        SDL_SetRenderDrawColor(S.ren, (Uint8) (n[0] * l * 255), (Uint8) (n[1] * l * 255), (Uint8) (n[2] * l * 255), 255);
         SDL_RenderFillRect(S.ren, NULL);
     }
 }

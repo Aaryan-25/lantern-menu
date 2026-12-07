@@ -3,6 +3,7 @@
  *   menu        up/down (or W S, K J, Tab) move, Enter/Space/right choose, the back key goes back or quits
  *   INFO        handed to read_key (screens/info.c)
  *   FATE        Q E tabs, up/down move, right/Enter open a page, left/right pick, Enter apply, back key back
+ *   anywhere    B or I turns the paper over: shadow <-> negative (yinyang.c)
  * The back key is the look's `back_key` (Escape unless changed). */
 #include "state.h"
 #include <ctype.h>
@@ -57,11 +58,11 @@ static void panel_key(SDL_Keycode k, bool back) {
     if (k == SDLK_Q || k == SDLK_E || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) {   /* tabs */
         int d = (k == SDLK_E || k == SDLK_PAGEDOWN) ? 1 : -1;
         S.tab = (S.tab + d + S.ntabs) % S.ntabs; S.page = 0; S.row = 0; S.focus_rows = false;
-        sound("move"); page_change(false); return;
+        sound("move"); page_change(false, true); return;
     }
     if (!S.focus_rows) {                                          /* on the pages */
         Tab *t = cur_tab();
-        if ((k == SDLK_UP || k == SDLK_DOWN) && t->npages) { S.page = (S.page + (k == SDLK_DOWN ? 1 : -1) + t->npages) % t->npages; S.row = 0; sound("move"); page_change(false); }
+        if ((k == SDLK_UP || k == SDLK_DOWN) && t->npages) { S.page = (S.page + (k == SDLK_DOWN ? 1 : -1) + t->npages) % t->npages; S.row = 0; sound("move"); page_change(false, false); }
         else if ((k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) && page && page->nrows) { S.focus_rows = true; S.row = 0; sound("choose"); S.dirty = true; }
         else if (back) show_menu("main", false, 0);
         return;
@@ -94,13 +95,17 @@ static void panel_key(SDL_Keycode k, bool back) {
     if (back || k == SDLK_LEFT) { S.focus_rows = false; S.dirty = true; }
 }
 
-void key(SDL_Keycode k) {
+static void key_do(SDL_Keycode k, bool force_back) {
     S.last_key = now();
     if (S.alert) { alert_key(k); return; }
     if (S.idle) { S.erase_goal = 0; S.idle = false; return; }       /* any key brings the words back */
     S.footer[0] = 0;
-    bool back = is_key(k, L("back_key"));
+    if (k == SDLK_B || k == SDLK_I) { yinyang_flip(); return; }    /* turn the paper over (yinyang.c) */
+    bool back = force_back || is_key(k, L("back_key"));
     if (S.mode == M_MENU) menu_key(k, back);
     else if (S.mode == M_READ) read_key(k, back);
     else panel_key(k, back);
 }
+
+void key(SDL_Keycode k) { key_do(k, false); }
+void key_back(void) { key_do(SDLK_UNKNOWN, true); }

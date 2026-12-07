@@ -19,7 +19,8 @@ const LookDef LOOK[] = {
       "AUTO: sand when the graphics chip can, plain when it can't. PLAIN: never sand; works on any screen. Takes effect the next time it starts." },
     { "drift", { "gentle", "off", "strong" }, "Drift", "How much sand lets go of the words and blows away." },
     { "dust", { "normal", "off", "sparse", "dense" }, "Dust in the air", "How many motes drift behind everything." },
-    { "transitions", { "on", "off" }, "Between pages", "The old page melts to sand and gathers into the new one." },
+    { "transitions", { "everywhere", "tabs", "off" }, "Between pages",
+      "The old page melts to sand and gathers into the new one. EVERYWHERE: every page. TABS: only opening FATE and changing tab. OFF: never." },
     { "transition_speed", { "normal", "slow", "fast" }, "Transition speed", "How quickly the sand flies between pages." },
     { "lamp", { "on", "off" }, "Lamp cursor", "A small light in the sand that follows your choice." },
     { "lamp_size", { "normal", "small", "big" }, "Lamp size", "How big the light is." },
@@ -193,6 +194,7 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
     case S_LOOK: {
         char why[256];
         if (!*rest) { ERR("%s: look: `%s` needs a value", where, first); return; }
+        if (!strcmp(first, "transitions") && !strcmp(rest, "on")) rest = "everywhere";   /* the old name */
         if (conf_check_look(first, rest, why, sizeof why)) { ERR("%s: %s", where, why); return; }
         snprintf(c->look[look_index(first)], 128, "%s", rest);
         return; }

@@ -77,7 +77,7 @@ float ui_px(void) {
 
 /* what the last picture said, for tests */
 static char drawn_now[32768], drawn_last[32768];
-void drawn_reset(void) { memcpy(drawn_last, drawn_now, sizeof drawn_now); drawn_now[0] = 0; S.scrolling = false; }
+void drawn_reset(void) { memcpy(drawn_last, drawn_now, sizeof drawn_now); drawn_now[0] = 0; S.scrolling = false; hit_reset(); }
 void drawn_add(const char *s, float x, float y) {
     size_t n = strlen(drawn_now);
     if (n < sizeof drawn_now - 300) snprintf(drawn_now + n, sizeof drawn_now - n, "%d,%d %s\n", (int) x, (int) y, s);

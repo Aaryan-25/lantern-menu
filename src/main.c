@@ -45,9 +45,9 @@ void command(const char *cmd) {
 }
 
 /* the look changed: show the open screen again in the new look */
-static void restyle(void) {
+void restyle(void) {
     if (S.mode == M_MENU) show_menu(S.menu_name, false, S.sel);
-    if (S.mode == M_PANEL) page_change(false);
+    if (S.mode == M_PANEL) page_change(false, false);
     S.dirty = true;
 }
 
@@ -72,7 +72,7 @@ static void tick(void) {
             load();
             if (S.tab >= S.ntabs) S.tab = 0;
             if (memcmp(old, S.conf->look, sizeof old)) { apply_look(); restyle(); }
-            else if (S.mode == M_PANEL) page_change(false);
+            else if (S.mode == M_PANEL) page_change(false, false);
             snprintf(S.footer, sizeof S.footer, "lantern.conf changed: Lantern redrew itself");
         }
     }
@@ -122,6 +122,7 @@ static void tick(void) {
     if (S.mode == M_MENU) S.sand_alpha += (1 - S.sand_alpha) * 0.25f;
     if (S.mode == M_READ) { S.crisp_alpha += (1 - S.crisp_alpha) * 0.25f; S.sand_alpha *= 0.75f; }
     cursor_follow();
+    S.light = yinyang_light();
 }
 
 /* ------------------------------------------------------------------ each frame: draw */
@@ -246,7 +247,7 @@ int main(int argc, char **argv) {
     if (!open_window()) return 1;
     SDL_StartTextInput(S.win);
     S.crisp = calloc((size_t) S.W * S.H, 4);
-    S.t0 = now(); S.fly_len = 1; S.pulse_t0 = -99; S.last_key = now();
+    S.t0 = now(); S.fly_len = 1; S.pulse_t0 = -99; S.last_key = now(); S.light = 1;
     S.lamp[0] = 0.1f; S.lamp[1] = 0.4f;
     apply_look();
     S.shown = true;
@@ -264,7 +265,10 @@ int main(int argc, char **argv) {
                 Page *p = cur_page();
                 bool typing = (S.mode == M_PANEL && S.focus_rows && p && p->nrows && live(&p->rows[S.row])->buf) || (S.mode == M_READ && S.typing_query);
                 if (!typing || e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER || e.key.key == SDLK_ESCAPE || e.key.key == SDLK_BACKSPACE) key(e.key.key);
-            } else if (e.type == SDL_EVENT_TEXT_INPUT && S.mode == M_READ && S.typing_query) {
+            } else if (e.type == SDL_EVENT_MOUSE_MOTION) mouse_move(e.motion.x, e.motion.y);
+            else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) mouse_click(e.button.x, e.button.y, e.button.button);
+            else if (e.type == SDL_EVENT_MOUSE_WHEEL) mouse_wheel(e.wheel.y);
+            else if (e.type == SDL_EVENT_TEXT_INPUT && S.mode == M_READ && S.typing_query) {
                 if (strlen(S.query) + strlen(e.text.text) < sizeof S.query - 1) { strcat(S.query, e.text.text); info_list(); info_load(); S.dirty = true; }
             } else if (e.type == SDL_EVENT_TEXT_INPUT) {
                 Page *p = cur_page();

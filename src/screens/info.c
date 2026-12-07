@@ -114,6 +114,7 @@ unsigned char *read_picture(void) {
         bool on = i == S.shelf;
         float x1 = draw_text(S.crisp, NULL, W, H, x, H * 0.11f, S.shelves[i], on ? S.t_pale : S.t_mist, ft, 'l', 1);
         if (on) rect((int) x, (int) (H * 0.11f + ft * 0.55f), (int) x1, (int) (H * 0.11f + ft * 0.55f) + 2, S.t_pale);
+        hit_add(H_SHELF, i, 0, x - LH * 0.5f, H * 0.11f - ft, x1 + LH * 0.5f, H * 0.11f + ft);
         x = x1 + LH * 1.1f;
     }
     int y0 = (int) (H * 0.2f), LX = M, RX = M + (int) (W * 0.28f);
@@ -122,6 +123,7 @@ unsigned char *read_picture(void) {
     for (int i = top; i < S.nguides && i < top + vis; i++) {
         int y = y0 + (i - top) * LH; bool on = i == S.guide;
         if (on && !S.reading_text) rect(LX - 10, y - LH / 2 + 2, RX - 30, y + LH / 2 - 2, S.t_shade);
+        hit_add(H_GUIDE, i, 0, LX - 10, y - LH / 2, RX - 30, y + LH / 2);
         char t[64]; snprintf(t, sizeof t, "%.40s", S.gtitle[i]);
         draw_text(S.crisp, NULL, W, H, LX + (on ? 22 : 0), y, t, on ? S.t_pale : S.t_mist, f, 'l', 1);
         if (on && S.diamond) diamond(S.crisp, NULL, W, H, LX + 6, y, f * 0.22f, S.t_pale);

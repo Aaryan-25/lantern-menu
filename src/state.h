@@ -37,6 +37,11 @@ enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS };   /* what a finished command was 
 
 typedef struct ev { int kind; int idx; bool ok; char *out; struct ev *next; } Ev;
 
+/* a clickable spot, noted by a screen while it paints (mouse.c): what it is, which one (a, b), where */
+enum { H_MENU, H_TAB, H_PAGE, H_ROW, H_CHOICE, H_SLIDER, H_SHELF, H_GUIDE };
+typedef struct { int kind, a, b; float x0, y0, x1, y1; } Hit;
+#define MAX_HITS 512
+
 /* ------------------------------------------------------------------ 2. everything the program remembers */
 typedef struct {
     /* the window, and how it's drawn: with sand (an OpenGL ES context) or PLAIN (SDL's own 2D drawing) */
@@ -57,6 +62,7 @@ typedef struct {
     RGB t_void, t_shade, t_mist, t_text, t_pale, red;
     float drift, trans_len, lamp_size, lamp_glow, lamp_speed, shine, night[3];
     bool trans, lamp_on, ring, diamond, night_on;
+    int trans_mode;                    /* sand between pages: 0 off, 1 only when the tab changes, 2 everywhere */
     int n_dust, fps;
     float font_scale;
     /* fonts (text.c) */
@@ -65,6 +71,7 @@ typedef struct {
     /* the sharp picture each screen paints (screens/) */
     unsigned char *crisp;              /* W*H*4 RGBA */
     bool dirty;                        /* the picture must be painted again */
+    float light;                       /* 1 normally; dims to 0 while the paper turns over (yinyang.c) */
     bool scrolling;                    /* a long label is sliding, so keep painting (text_fit) */
     /* the sand (sand.c) */
     GLuint prog, lamp_prog, quad_prog, tint_prog, vao, vbo, empty_vao, crisp_tex;
@@ -75,9 +82,11 @@ typedef struct {
     float *panel_homes;
     double t0, fly_t0, fly_len, slow, crisp_wait;
     float sand_alpha, sand_goal, crisp_alpha, crisp_goal, erase, erase_goal;
-    /* the cursor (cursor.c) */
+    /* the cursor (cursor.c) and the mouse (mouse.c) */
     float lamp[2], lamp_goal[2], lamp_row[2];
     double pulse_t0;
+    float mouse[2]; double mouse_t;    /* where the pointer is (0..1), and when it last moved */
+    Hit hits[MAX_HITS]; int nhits;
     /* leaving: the words scatter, then AFTER happens (run a command, or quit) */
     bool idle, leaving; char *after;
     double last_key;
@@ -107,13 +116,18 @@ float frand(void);
 RGB hexrgb(const char *h);
 const char *L(const char *key);              /* a look setting's value */
 const char *base_dir(void);                  /* the folder lantern-menu sits in, ending in / */
-void command(const char *cmd);               /* show | slumber | fate [TAB [/ PAGE]] | info | alert TEXT | reload | hide */
+void command(const char *cmd);
+void restyle(void);                          /* show the open screen again after the look changed */               /* show | slumber | fate [TAB [/ PAGE]] | info | alert TEXT | reload | hide */
 
 /* commands.c */
 bool run_cmd(const char *cmd, bool admin, int timeout, const char *value, char **out);
 void job(int kind, int idx, const char *cmd, bool admin, int timeout, const char *value);   /* in a thread */
 void launch(const char *cmd);                /* start it and forget it */
 Ev *take_events(void);                       /* the commands that finished since last time */
+
+/* yinyang.c */
+void yinyang_flip(void);                     /* B: turn the paper over (shadow <-> negative) */
+float yinyang_light(void);
 
 /* sound.c */
 void sound(const char *kind);                /* "move" or "choose" */
@@ -123,6 +137,14 @@ void apply_look(void);
 
 /* keys.c */
 void key(SDL_Keycode k);
+void key_back(void);                         /* what the back key does, wherever you are */
+
+/* mouse.c */
+void hit_reset(void);
+void hit_add(int kind, int a, int b, float x0, float y0, float x1, float y1);
+void mouse_move(float wx, float wy);
+void mouse_click(float wx, float wy, int button);
+void mouse_wheel(float dy);
 
 /* draw/text.c */
 void fonts(void);
@@ -178,7 +200,7 @@ void got_rows(int code, bool ok, char *out);
 void got_value(Row *r, bool ok, char *out);
 void applied(Row *r, bool ok, char *out);
 void apply_row(Row *r);
-void page_change(bool first);
+void page_change(bool first, bool tab);      /* tab: the tab changed (sand flies for "tabs" too) */
 void open_panel(const char *target);
 unsigned char *panel_picture(void);
 

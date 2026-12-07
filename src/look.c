@@ -29,7 +29,9 @@ void apply_look(void) {
     const char *d = L("drift"); S.drift = (!strcmp(d, "off") ? 0 : !strcmp(d, "strong") ? 1.2f : 0.6f) * (strcmp(S.anim, "high") ? 0 : 1);
     const char *du = L("dust"); S.n_dust = !S.sandy ? 0 : !strcmp(du, "off") ? 0 : !strcmp(du, "sparse") ? 1200 : !strcmp(du, "dense") ? 4000 : 2500;
     if (!strcmp(S.anim, "light")) S.n_dust /= 2;
-    S.trans = !strcmp(L("transitions"), "on") && S.sandy;
+    const char *tr = L("transitions");
+    S.trans_mode = !strcmp(tr, "off") ? 0 : !strcmp(tr, "tabs") ? 1 : 2;
+    S.trans = S.trans_mode > 0 && S.sandy;
     const char *ts = L("transition_speed"); S.trans_len = !strcmp(ts, "slow") ? 0.8f : !strcmp(ts, "fast") ? 0.25f : 0.45f;
     S.lamp_on = !strcmp(L("lamp"), "on");
     const char *ls = L("lamp_size"); S.lamp_size = !strcmp(ls, "small") ? 0.10f : !strcmp(ls, "big") ? 0.24f : 0.16f;

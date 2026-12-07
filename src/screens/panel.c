@@ -188,10 +188,10 @@ Row *row_by_idx(int idx) {
         if (S.tabs[t].pages[p].rows[i].idx == idx) return &S.tabs[t].pages[p].rows[i];
     return NULL;
 }
-void page_change(bool first) {
+void page_change(bool first, bool tab) {
     refresh_page();
     unsigned char *img = panel_picture();
-    if (S.trans) {
+    if (S.trans && (S.trans_mode == 2 || first || tab)) {      /* "tabs": sand only into FATE and between tabs */
         int w = S.W / 2, h = S.H / 2;
         float *g = malloc(sizeof *g * w * h);
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -232,7 +232,7 @@ static void go_link(const char *to) {
 void open_panel(const char *target) {
     S.mode = M_PANEL;
     if (target && *target) go_link(target);
-    page_change(true);
+    page_change(true, true);
 }
 
 static void value_out(Row *r, Live *lv, char *buf, int n) {
@@ -251,7 +251,7 @@ void apply_row(Row *r) {
         lv->touched = false; S.dirty = true;
         return;
     }
-    if (r->kind == K_LINK) { go_link(r->to); page_change(false); return; }
+    if (r->kind == K_LINK) { int was = S.tab; go_link(r->to); page_change(false, S.tab != was); return; }
     Page *pg = cur_page();
     if (pg && pg->rows_cmd && pg->do_cmd) {               /* a live page's row: `do` with {action}; typed text as $PANEL_INPUT */
         char *cmd = fill(pg->do_cmd, r->action, false);
@@ -334,6 +334,7 @@ unsigned char *panel_picture(void) {
         RGB c = !strcmp(S.tabs[t].name, "MISTAKES") ? S.red : on ? S.t_pale : S.t_mist;
         float x1 = draw_text(S.crisp, NULL, W, H, x, H * 0.11f, S.tabs[t].name, c, ft, 'l', 1);
         if (on) rect((int) x, (int) (H * 0.11f + ft * 0.55f), (int) x1, (int) (H * 0.11f + ft * 0.55f) + 2, S.t_pale);
+        hit_add(H_TAB, t, 0, x - LH * 0.5f, H * 0.11f - ft, x1 + LH * 0.5f, H * 0.11f + ft);
         x = x1 + LH * 1.1f;
     }
     draw_text(S.crisp, NULL, W, H, W - M, H * 0.11f, "Q ‹    › E", S.t_mist, fs, 'r', 1);
@@ -344,6 +345,7 @@ unsigned char *panel_picture(void) {
     for (int i = ptop; i < tab->npages && i < ptop + vis; i++) {
         int y = y0 + (i - ptop) * LH; bool on = i == S.page;
         if (on && !S.focus_rows) rect(LX - 10, y - LH / 2 + 2, RX - 30, y + LH / 2 - 2, S.t_shade);
+        hit_add(H_PAGE, i, 0, LX - 10, y - LH / 2, RX - 30, y + LH / 2);
         text_fit(LX + (on ? 22 : 0), y, tab->pages[i].name, on ? S.t_pale : S.t_mist, f, RX - 34 - (LX + (on ? 22 : 0)), on && !S.focus_rows);
         if (on && S.diamond) diamond(S.crisp, NULL, W, H, LX + 6, y, f * 0.22f, S.t_pale);
     }
@@ -355,6 +357,7 @@ unsigned char *panel_picture(void) {
         for (int i = top; i < page->nrows && i < top + vis; i++) {
             Row *r = &page->rows[i]; Live *lv = live(r);
             int y = y0 + (i - top) * LH; bool on = i == S.row && S.focus_rows;
+            hit_add(H_ROW, i, 0, RX - 14, y - LH / 2, W - M + 10, y + LH / 2);
             if (on) { rect(RX - 14, y - LH / 2 + 2, W - M + 10, y + LH / 2 - 2, S.t_shade); draw_text(S.crisp, NULL, W, H, RX - 4, y, "›", S.t_pale, f, 'l', 1); }
             RGB lc = r->kind == K_ERROR ? S.red : on ? S.t_pale : r->kind == K_SHOW ? S.t_mist : S.t_text;
             text_fit(RX + 14, y, r->label, lc, f, VX - 24 - (RX + 14), on);
@@ -374,6 +377,7 @@ unsigned char *panel_picture(void) {
                 double v = lv->pick ? atof(lv->pick) : r->lo, fr = (v - r->lo) / (r->hi - r->lo);
                 int w = (int) ((W - M - VX) * 0.55f);
                 rect(VX, y - 1, VX + w, y + 2, S.t_shade); rect(VX, y - 1, VX + (int) (w * fr), y + 2, vc);
+                hit_add(H_SLIDER, i, 0, VX, y - LH / 2, VX + w, y + LH / 2);
                 if (lv->value && lv->pick && strcmp(lv->value, lv->pick)) { int ax = VX + (int) (w * (atof(lv->value) - r->lo) / (r->hi - r->lo)); rect(ax - 1, y - 8, ax + 1, y + 8, S.t_mist); }
                 diamond(S.crisp, NULL, W, H, VX + w * fr, y, 7, vc);
                 char b[64]; value_out(r, lv, b, sizeof b);
@@ -396,6 +400,7 @@ unsigned char *panel_picture(void) {
                     for (int c = 0; c < n; c++) {
                         bool chosen = lv->pick && !strcmp(lv->pick, r->choices[c]);
                         float x1 = draw_text(S.crisp, NULL, W, H, cx, y, marks[c], chosen ? vc : S.t_mist, f, 'l', 1);
+                        hit_add(H_CHOICE, i, c, cx - gap / 2, y - LH / 2, x1 + gap / 2, y + LH / 2);
                         int uy = (int) (y + f * 0.6f);
                         if (lv->value && !strcmp(lv->value, r->choices[c])) rect((int) cx, uy, (int) x1, uy + 1, S.t_mist);
                         if (chosen && on) rect((int) cx, uy, (int) x1, uy + 2, S.t_pale);

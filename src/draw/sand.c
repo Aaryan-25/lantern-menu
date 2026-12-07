@@ -257,10 +257,12 @@ void sand_render(void) {
         if (S.ink) glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); else glBlendFunc(GL_ONE, GL_ONE);
         glBindVertexArray(S.empty_vao); glDrawArrays(GL_POINTS, 0, 1);
     }
-    if (S.night_on) {
+    if (S.night_on || S.light < 1) {                       /* night light, and the dark of the paper turning over */
+        float l = S.light, n[3] = { 1, 1, 1 };
+        if (S.night_on) for (int i = 0; i < 3; i++) n[i] = S.night[i];
         glBlendFunc(GL_DST_COLOR, GL_ZERO);
         glUseProgram(S.tint_prog);
-        glUniform3f(glGetUniformLocation(S.tint_prog, "tint"), S.night[0], S.night[1], S.night[2]);
+        glUniform3f(glGetUniformLocation(S.tint_prog, "tint"), n[0] * l, n[1] * l, n[2] * l);
         glBindVertexArray(S.empty_vao); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
 }
