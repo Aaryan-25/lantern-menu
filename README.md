@@ -112,6 +112,31 @@ it doesn't (an older Pi, a computer with no graphics driver), it draws **plain**
 sharp words, a glowing lamp, no sand. Force plain with `drawing plain` in the look (MIMIC → Animations →
 Drawing) or `LANTERN_DRAW=plain ./lantern-menu`.
 
+## Where to change what
+Every file starts with what it does, and is cut into blocks by lines like
+`/* ---------------- the sand on the GPU */`; each function says what it's for above it.
+
+| To change … | Look in |
+|---|---|
+| what a key does | `src/keys.c` (one part per screen) |
+| what a click or the wheel does | `src/mouse.c` |
+| how the sand moves, glows, drifts | `src/draw/sand.c` (the shaders at the top) |
+| the plain (no sand) look | `src/draw/plain.c` |
+| the lamp's movement, the diamond | `src/draw/cursor.c` |
+| letters, wrapping, scrolling labels | `src/draw/text.c` |
+| the menu's layout, CONTINUE | `src/screens/menu.c` |
+| what FATE does (moving, applying, reading rows) | `src/screens/panel.c` |
+| how FATE looks (rows, the pane, the breadcrumb) | `src/screens/panel_draw.c` |
+| the picture on the right | `src/screens/picture.c` |
+| notifications, the red alert | `src/screens/alert.c` |
+| effects (flip, ring …), events, watches | `src/effects.c` |
+| a new look setting | the `LOOK` table in `src/conf.c`, then `src/look.c` |
+| a new line or row kind in lantern.conf | `one_line()` in `src/conf.c` |
+| how commands run (time limits, admin) | `src/commands.c` |
+| admin rows without a password | `src/admin/lantern-admin.c` |
+| background mode, --send | `src/daemon.c` |
+| the desktop's keys / windows / idle screen | `compositor/keys.c`, `windows.c`, `idle.c` |
+
 ## Fonts
 Put any TTF at `fonts/lantern.ttf` (or set `font` in the look) and the menu uses it. Without one it uses
 DejaVu Serif Bold.
