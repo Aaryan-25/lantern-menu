@@ -25,7 +25,7 @@ typedef struct {
 } Row;
 
 typedef struct { char name[64], about[256], where[64]; Row *rows; int nrows; char *rows_cmd, *do_cmd; double every; bool loaded;
-                 char parent[64]; } Page;   /* rows_cmd: a live page (its rows come from a command); parent: a sub-page's */
+                 char parent[64]; bool loading; } Page;   /* rows_cmd: a live page (its rows come from a command); parent: a sub-page's */
 typedef struct { char name[48], where[64]; Page *pages; int npages; bool builtin; } Tab;
 typedef struct { char word[48], action[512]; } Word;
 typedef struct { char name[48]; Word *words; int nwords; } Menu;
@@ -64,6 +64,9 @@ int conf_write_look(const char *path, const char *key, const char *value);
 Menu *conf_menu(Conf *c, const char *name);
 bool is_on(const char *s);
 bool number(const char *s, double *out);
-char *fill(const char *cmd, const char *value, bool secret);   /* malloc'd */
+char *fill(const char *cmd, const char *value, bool secret);   /* malloc'd: {value} as plain text (or "$FATE_VALUE") */
+char *fill_action(const char *cmd, const char *action);       /* malloc'd: {action}, for a live page's `do` */
+char *shell_quote(const char *s);                              /* malloc'd: S in '...' */
+const char *runtime_dir(void);                                 /* sockets and scratch files; NULL if none is safe */
 unsigned long long cmd_hash(const char *cmd);                  /* names an admin command (lantern-admin) */
 #endif

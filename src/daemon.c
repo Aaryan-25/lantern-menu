@@ -4,7 +4,8 @@
  *   lantern-menu fate WEAVE        the same, opening there
  *   lantern-menu --send WORDS      tell the running one: show | slumber | fate [TAB [/ PAGE]] | info | alert TEXT
  *                                  | reload | hide | quit
- * They talk through a small socket file: $XDG_RUNTIME_DIR/lantern-menu.sock.
+ * They talk through a small socket file, lantern-menu.sock, in runtime_dir() ($XDG_RUNTIME_DIR, or a private
+ * /tmp/lantern-UID).
  * On the Lantern desktop (lantern, compositor/), the desktop decides when the menu's window shows: the menu asks it
  * (raise, hide) through lantern.sock, and CONTINUE's list comes from it too. */
 #include "state.h"
@@ -16,18 +17,17 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-static void sock_path(struct sockaddr_un *a) {
-    const char *d = getenv("XDG_RUNTIME_DIR");
-    char dir[200];
-    if (d && *d) snprintf(dir, sizeof dir, "%s", d); else snprintf(dir, sizeof dir, "/tmp/lantern-menu-%d", (int) getuid());
-    mkdir(dir, 0700);
+static bool sock_path(struct sockaddr_un *a, const char *name) {
+    const char *dir = runtime_dir();
+    if (!dir) return false;                                   /* no safe place for it */
     memset(a, 0, sizeof *a); a->sun_family = AF_UNIX;
-    snprintf(a->sun_path, sizeof a->sun_path, "%s/lantern-menu.sock", dir);
+    snprintf(a->sun_path, sizeof a->sun_path, "%s/%s", dir, name);
+    return true;
 }
 
 /* hand WORDS to the running one; false if none is running */
 bool daemon_send(const char *words) {
-    struct sockaddr_un a; sock_path(&a);
+    struct sockaddr_un a; if (!sock_path(&a, "lantern-menu.sock")) return false;
     int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (s < 0) return false;
     if (connect(s, (struct sockaddr *) &a, sizeof a) < 0) { close(s); return false; }
@@ -48,7 +48,7 @@ static void *listen_main(void *arg) {
 
 /* listen for WORDS from others (each becomes a command() on the next frame) */
 bool daemon_listen(void) {
-    struct sockaddr_un a; sock_path(&a);
+    struct sockaddr_un a; if (!sock_path(&a, "lantern-menu.sock")) return false;
     unlink(a.sun_path);
     int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (s < 0 || bind(s, (struct sockaddr *) &a, sizeof a) < 0 || listen(s, 8) < 0) { if (s >= 0) close(s); return false; }
@@ -62,9 +62,7 @@ bool under_lantern(void) { const char *e = getenv("LANTERN_COMPOSITOR"); return 
 
 /* ask the Lantern desktop (lantern.sock); its answer, or NULL when it isn't there */
 char *ask_lantern(const char *words) {
-    struct sockaddr_un a; sock_path(&a);
-    char *slash = strrchr(a.sun_path, '/'); if (!slash) return NULL;
-    snprintf(slash + 1, sizeof a.sun_path - (slash + 1 - a.sun_path), "lantern.sock");
+    struct sockaddr_un a; if (!sock_path(&a, "lantern.sock")) return NULL;
     int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (s < 0) return NULL;
     if (connect(s, (struct sockaddr *) &a, sizeof a) < 0) { close(s); return NULL; }

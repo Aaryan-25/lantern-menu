@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -31,18 +32,16 @@ void info_list(void) {                 /* the guides on this shelf (or, while fi
     for (int sh = 0; sh < S.nshelves; sh++) {
         if (!S.query[0] && sh != S.shelf) continue;
         char d[700]; snprintf(d, sizeof d, "%s/%s", S.info_dir, S.shelves[sh]);
-        char cmd[800]; snprintf(cmd, sizeof cmd, "ls '%s' 2>/dev/null", d);
-        FILE *p = popen(cmd, "r"); if (!p) continue;
-        char name[256];
-        while (fgets(name, sizeof name, p) && S.nguides < 256) {
-            name[strcspn(name, "\n")] = 0;
-            if (!strstr(name, ".md") && !strstr(name, ".txt")) continue;
+        struct dirent **list; int n = scandir(d, &list, NULL, alphasort);   /* the shelf's files, in name order */
+        for (int i = 0; i < n; i++) {
+            char name[256]; snprintf(name, sizeof name, "%s", list[i]->d_name); free(list[i]);
+            if (S.nguides >= 256 || (!strstr(name, ".md") && !strstr(name, ".txt"))) continue;
             snprintf(S.guides[S.nguides], 256, "%.500s/%s", d, name);
             if (!contains_ci(S.guides[S.nguides], S.query)) continue;
             info_title(S.guides[S.nguides], S.gtitle[S.nguides], 96);
             S.nguides++;
         }
-        pclose(p);
+        if (n > 0) free(list);
     }
     if (S.guide >= S.nguides) S.guide = 0;
 }
@@ -91,9 +90,13 @@ void open_info(const char *dir) {
     if (!d || !*d) d = access(mine, R_OK) == 0 ? mine : "/usr/local/share/lantern-menu/info";
     snprintf(S.info_dir, sizeof S.info_dir, "%s", d);
     S.nshelves = 0;
-    char cmd[700]; snprintf(cmd, sizeof cmd, "ls '%s' 2>/dev/null", S.info_dir);
-    FILE *p = popen(cmd, "r");
-    if (p) { char n[64]; while (fgets(n, sizeof n, p) && S.nshelves < 8) { n[strcspn(n, "\n")] = 0; struct stat st; char full[700]; snprintf(full, sizeof full, "%s/%s", S.info_dir, n); if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) snprintf(S.shelves[S.nshelves++], 48, "%s", n); } pclose(p); }
+    DIR *dd = opendir(S.info_dir);                            /* the shelves: the folders inside */
+    for (struct dirent *e; dd && (e = readdir(dd)) && S.nshelves < 8;) {
+        if (e->d_name[0] == '.') continue;
+        struct stat st; char full[800]; snprintf(full, sizeof full, "%s/%s", S.info_dir, e->d_name);
+        if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) snprintf(S.shelves[S.nshelves++], 48, "%s", e->d_name);
+    }
+    if (dd) closedir(dd);
     qsort(S.shelves, S.nshelves, sizeof S.shelves[0], cmpstr);
     for (int i = 0; i < S.nshelves; i++) if (!strcasecmp(S.shelves[i], "LEARN")) { char t[48]; memcpy(t, S.shelves[0], 48); memcpy(S.shelves[0], S.shelves[i], 48); memcpy(S.shelves[i], t, 48); }
     S.mode = M_READ; S.shelf = 0; S.guide = 0; S.reading_text = false; S.query[0] = 0; S.typing_query = false;

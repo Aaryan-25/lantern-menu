@@ -79,7 +79,6 @@ extern struct lantern L;
 /* ------------------------------------------------------------------ 3. who offers what */
 /* main.c */
 void run(const char *cmd);                      /* start a program and forget it */
-const char *runtime_dir(void);
 void load_conf(bool run_start);                 /* keys and the idle screen; the start commands, at start only */
 
 /* windows.c */

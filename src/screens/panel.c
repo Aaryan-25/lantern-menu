@@ -66,8 +66,9 @@ static void build_tabs(void) {
         }
     }
     free(S.tabs);
-    /* the file's own MIMIC tab (if it has one) gets the built-in look pages after its own */
-    static Page *merged; free(merged); merged = NULL;
+    /* the file's own MIMIC tab (if it has one) gets the built-in look pages after its own. They're added to the end
+       of that tab's own page list (so a live page there is changed in one place); the conf's page count stays its own,
+       so freeing the conf frees only its own pages' rows, and the built-in ones stay S.mimic's */
     int own = -1;
     for (int i = 0; i < S.conf->ntabs; i++) if (!strcasecmp(S.conf->tabs[i].name, "MIMIC")) own = i;
     S.ntabs = S.conf->ntabs + (own < 0 ? 1 : 0) + (S.conf->nerrors ? 1 : 0);
@@ -75,12 +76,11 @@ static void build_tabs(void) {
     int k = 0;
     if (own >= 0) {
         Tab *f = &S.conf->tabs[own];
-        merged = calloc(f->npages + S.mimic.npages, sizeof *merged);
-        memcpy(merged, f->pages, sizeof *merged * f->npages);
-        memcpy(merged + f->npages, S.mimic.pages, sizeof *merged * S.mimic.npages);
+        f->pages = realloc(f->pages, sizeof *f->pages * (f->npages + S.mimic.npages));
+        memcpy(f->pages + f->npages, S.mimic.pages, sizeof *f->pages * S.mimic.npages);
         for (int i = 0; i < S.conf->ntabs; i++) {
             S.tabs[k] = S.conf->tabs[i];
-            if (i == own) { S.tabs[k].pages = merged; S.tabs[k].npages = f->npages + S.mimic.npages; }
+            if (i == own) S.tabs[k].npages = f->npages + S.mimic.npages;
             k++;
         }
     } else {
@@ -103,14 +103,22 @@ void load(void) {
     if (stat(S.path, &st) != 0) {                             /* first start: the starter file */
         char mine[600]; snprintf(mine, sizeof mine, "%slantern.conf", base_dir());     /* the one next to the program */
         const char *starters[] = { mine, "/usr/local/share/lantern-menu/lantern.conf", "/usr/share/lantern-menu/lantern.conf", NULL };
-        char dir[512]; snprintf(dir, sizeof dir, "%s", S.path); char *sl = strrchr(dir, '/');
-        if (sl) { *sl = 0; char cmd[1200]; snprintf(cmd, sizeof cmd, "mkdir -p '%s'", dir); if (system(cmd)) {} }
-        for (int i = 0; starters[i]; i++) if (access(starters[i], R_OK) == 0) {
-            char cmd[1200]; snprintf(cmd, sizeof cmd, "cp '%s' '%s'", starters[i], S.path); if (system(cmd)) {} break;
+        char dir[512]; snprintf(dir, sizeof dir, "%s", S.path);
+        for (char *p = dir + 1; *p; p++) if (*p == '/') { *p = 0; mkdir(dir, 0755); *p = '/'; }   /* its folders */
+        for (int i = 0; starters[i]; i++) {                    /* copy the first starter there is */
+            FILE *in = fopen(starters[i], "rb"); if (!in) continue;
+            FILE *out = fopen(S.path, "wbx");                   /* x: never over a file that's appeared meanwhile */
+            char buf[8192]; size_t n;
+            while (out && (n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+            fclose(in); if (out) fclose(out);
+            break;
         }
     }
     Conf *old = S.conf;
     S.conf = conf_load(S.path);
+    S.gen++;                                                  /* results still on their way belong to the old rows */
+    effects_reset();
+    memset(S.corner_busy, 0, sizeof S.corner_busy); memset(S.corner_next, 0, sizeof S.corner_next);
     for (int i = 0; i < 16; i++) S.mtimes[i] = 0;
     for (int i = 0; i < S.conf->nfiles; i++) if (stat(S.conf->files[i], &st) == 0) S.mtimes[i] = st.st_mtime;
     build_tabs();
@@ -139,15 +147,22 @@ void read_row(Row *r) {
 }
 /* a live page: its rows come from a command (lines: KIND|label|value|action|help; KIND row, ask, secret, sure, text) */
 void load_live_page(Page *p) {
-    if (!p->rows_cmd) return;
-    for (int t = 0; t < S.ntabs; t++) for (int k = 0; k < S.tabs[t].npages; k++) if (&S.tabs[t].pages[k] == p)
+    if (!p->rows_cmd || p->loading) return;                   /* (one at a time) */
+    for (int t = 0; t < S.ntabs; t++) for (int k = 0; k < S.tabs[t].npages; k++) if (&S.tabs[t].pages[k] == p) {
+        p->loading = true;
         job(E_ROWS, t * 1000 + k, p->rows_cmd, false, false, 15, NULL);
+    }
 }
 void got_rows(int code, bool ok, char *out) {
     int t = code / 1000, k = code % 1000;
     if (t >= S.ntabs || k >= S.tabs[t].npages) return;
     Page *p = &S.tabs[t].pages[k];
-    for (int i = 0; i < p->nrows; i++) { free(p->rows[i].help); free(p->rows[i].value0); }
+    p->loading = false;
+    int nold = p->nrows, *old = malloc(sizeof *old * (nold ? nold : 1));   /* the old rows' live states, to reuse */
+    for (int i = 0; i < nold; i++) {
+        Row *r = &p->rows[i]; old[i] = r->idx;
+        free(r->read); free(r->set); free(r->run); free(r->help); free(r->to); free(r->value0); free(r->details);
+    }
     free(p->rows); p->rows = NULL; p->nrows = 0;
     if (!ok) {
         p->rows = calloc(1, sizeof *p->rows); p->nrows = 1;
@@ -167,13 +182,18 @@ void got_rows(int code, bool ok, char *out) {
         r->help = n > 4 && *f[4] ? strdup(f[4]) : NULL;
         if (r->kind == K_ACTION && !*r->action) r->kind = K_SHOW;
     }
-    /* their live states: new ones at the end */
+    /* their live states: the old rows' ones first (emptied), then new ones at the end */
     for (int i = 0; i < p->nrows; i++) {
-        S.lives = realloc(S.lives, sizeof *S.lives * (S.nlives + 1));
-        memset(&S.lives[S.nlives], 0, sizeof *S.lives);
-        p->rows[i].idx = S.nlives++;
-        S.lives[p->rows[i].idx].value = strdup(p->rows[i].value0);
+        int idx;
+        if (i < nold && old[i] >= 0 && old[i] < S.nlives) idx = old[i];
+        else { S.lives = realloc(S.lives, sizeof *S.lives * (S.nlives + 1)); idx = S.nlives++; }
+        Live *lv = &S.lives[idx];
+        if (i < nold) { free(lv->value); free(lv->pick); free(lv->msg); free(lv->buf); free(lv->details); }
+        memset(lv, 0, sizeof *lv);
+        p->rows[i].idx = idx;
+        lv->value = strdup(p->rows[i].value0);
     }
+    free(old);
     p->loaded = true;
     if (cur_page() == p && S.row >= p->nrows) S.row = p->nrows ? p->nrows - 1 : 0;
     S.dirty = true;
@@ -242,6 +262,7 @@ void value_out(Row *r, Live *lv, char *buf, int n) {
 }
 
 void apply_row(Row *r) {
+    if (!r || !row_selectable(r)) return;                     /* a section, note or table does nothing */
     Live *lv = live(r);
     S.pulse_t0 = now(); sound("choose");
     if (r->look_key) {
@@ -252,19 +273,23 @@ void apply_row(Row *r) {
         lv->touched = false; S.dirty = true;
         return;
     }
-    if (r->kind == K_LINK) { int was = S.tab; go_link(r->to); S.row = next_row(cur_page(), 0, 0); page_change(false, S.tab != was); return; }
+    if (r->kind == K_LINK) {
+        if (!r->to) return;                                   /* (MISTAKES lists it) */
+        int was = S.tab; go_link(r->to); if (S.focus_rows) focus_first_row(); page_change(false, S.tab != was); return;
+    }
     Page *pg = cur_page();
     if (pg && pg->rows_cmd && pg->do_cmd) {               /* a live page's row: `do` with {action}; typed text as $PANEL_INPUT */
-        char *cmd = fill(pg->do_cmd, r->action, false);
-        char full[2048]; const char *typed = lv->pick && r->kind == K_TEXT ? lv->pick : "";
-        snprintf(full, sizeof full, "PANEL_INPUT=\"$FATE_VALUE\" %s", cmd);
+        char *cmd = fill_action(pg->do_cmd, r->action);
+        const char *typed = lv->pick && r->kind == K_TEXT ? lv->pick : "";
+        char *full = malloc(strlen(cmd) + 40); sprintf(full, "PANEL_INPUT=\"$FATE_VALUE\" %s", cmd);
         setstr(&lv->msg, "…"); lv->err = false;
         job(E_APPLIED, r->idx, full, false, false, 120, typed);
-        free(cmd); S.dirty = true;
+        free(full); free(cmd); S.dirty = true;
         return;
     }
     char v[512]; value_out(r, lv, v, sizeof v);
     const char *cmd = r->kind == K_ACTION ? r->run : r->set;           /* {value} is filled in by run_cmd */
+    if (!cmd) { setstr(&lv->msg, r->kind == K_SHOW || r->kind == K_METER ? NULL : "this row has nothing to run (see MISTAKES)"); lv->err = !!lv->msg; S.dirty = true; return; }
     setstr(&lv->msg, "…"); lv->err = false;
     job(E_APPLIED, r->idx, cmd, r->admin, r->secret, 60, v);
     S.dirty = true;
@@ -309,10 +334,11 @@ void applied(Row *r, bool ok, char *out) {
         char *e = out + strlen(out); while (e > out && (e[-1] == '\n' || e[-1] == ' ')) *--e = 0;
         char *l = strrchr(out, '\n'); const char *last = l ? l + 1 : out;
         char m[400], v[256]; value_out(r, lv, v, sizeof v);
-        if (*last) snprintf(m, sizeof m, "✓ %s", last); else if (r->kind == K_ACTION) snprintf(m, sizeof m, "✓ %s", r->label); else snprintf(m, sizeof m, "✓ %s: %s", r->label, v);
+        if (*last) snprintf(m, sizeof m, "✓ %s", last);
+        else if (r->kind == K_ACTION || r->secret) snprintf(m, sizeof m, "✓ %s", r->label);   /* a secret never shows */
+        else snprintf(m, sizeof m, "✓ %s: %s", r->label, v);
         setstr(&lv->msg, m); lv->err = false;
-        event("applied");
-    } else { setstr(&lv->msg, *out ? out : "it didn't work"); lv->err = true; event("failed"); }
+    } else { setstr(&lv->msg, *out ? out : "it didn't work"); lv->err = true; }
     lv->keep = true;
     Page *pg = cur_page();
     if (pg && pg->rows_cmd) {                                 /* a live page shows what it says now */
@@ -321,6 +347,7 @@ void applied(Row *r, bool ok, char *out) {
         snprintf(S.footer, sizeof S.footer, "%.250s", m ? m : ""); (void) e; free(m); S.row = keep_row;
     } else read_row(r);
     S.dirty = true;
+    event(ok ? "applied" : "failed");                         /* last: its effects may change everything (r too) */
 }
 
 /* the sharp panel: the old Golem's Control Panel layout */
@@ -328,17 +355,24 @@ void applied(Row *r, bool ok, char *out) {
 bool row_selectable(const Row *r) { return r->kind != K_SECTION && r->kind != K_NOTE && r->kind != K_TABLE; }
 
 int next_row(Page *p, int from, int dir) {
-    if (!p || !p->nrows) return 0;
-    if (dir == 0) { for (int i = from; i < p->nrows; i++) if (row_selectable(&p->rows[i])) return i; dir = 1; from = -1; }
+    if (!p || !p->nrows) return -1;
+    if (dir == 0) { for (int i = from < 0 ? 0 : from; i < p->nrows; i++) if (row_selectable(&p->rows[i])) return i; dir = 1; from = -1; }
     for (int k = 1; k <= p->nrows; k++) {
         int i = ((from + dir * k) % p->nrows + p->nrows) % p->nrows;
         if (row_selectable(&p->rows[i])) return i;
     }
-    return from < 0 ? 0 : from;
+    return -1;                                                /* nothing on this page to stand on */
+}
+
+/* stand on the page's first row you can stand on; with none (only sections, notes, tables), stay on the pages */
+void focus_first_row(void) {
+    int i = next_row(cur_page(), 0, 0);
+    S.focus_rows = i >= 0; S.row = i >= 0 ? i : 0; S.dirty = true;
 }
 
 int next_page(int from, int dir) {
     Tab *t = cur_tab();
+    if (!t->npages) return 0;
     for (int k = 1; k <= t->npages; k++) {
         int i = ((from + dir * k) % t->npages + t->npages) % t->npages;
         if (!t->pages[i].parent[0]) return i;
@@ -353,6 +387,7 @@ int page_index(Tab *t, const char *name) {
 
 /* the top page in the left list that this page belongs to */
 int root_page(Tab *t, int i) {
+    if (!t->npages || i < 0 || i >= t->npages) return -1;
     for (int k = 0; k < 8 && i >= 0 && t->pages[i].parent[0]; k++) { int up = page_index(t, t->pages[i].parent); if (up < 0) break; i = up; }
     return i;
 }
@@ -362,7 +397,7 @@ void panel_up(void) {
     if (!p || !p->parent[0]) { S.focus_rows = false; S.dirty = true; return; }
     int up = page_index(t, p->parent); if (up < 0) return;
     char child[64]; snprintf(child, sizeof child, "%s", p->name);
-    S.page = up; S.focus_rows = true; S.row = next_row(&t->pages[up], 0, 0);
+    S.page = up; focus_first_row();
     for (int i = 0; i < t->pages[up].nrows; i++) {                  /* stand on the row that led here */
         Row *r = &t->pages[up].rows[i]; const char *sl = r->to ? strrchr(r->to, '/') : NULL;
         if (r->kind == K_LINK && sl) { while (*++sl == ' '); if (!strcasecmp(sl, child)) S.row = i; }
@@ -373,7 +408,7 @@ void panel_up(void) {
 /* ------------------------------------------------------------------ details: more about the chosen row */
 void details_tick(void) {
     Page *p = cur_page();
-    if (S.mode != M_PANEL || !S.focus_rows || !p || S.row >= p->nrows) return;
+    if (!S.shown || S.mode != M_PANEL || !S.focus_rows || !p || S.row >= p->nrows) return;
     Row *r = &p->rows[S.row]; Live *lv = live(r);
     if (!r->details || lv->details_reading || now() < lv->details_next) return;
     lv->details_reading = true;

@@ -36,7 +36,7 @@ typedef struct {                       /* one row's state while the program runs
 enum { M_MENU, M_PANEL, M_READ };      /* which screen is open */
 enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS, E_CMD, E_DETAILS, E_WATCH, E_PICTURE };   /* what a finished command was for (E_CMD: words from outside) */
 
-typedef struct ev { int kind; int idx; bool ok; char *out; struct ev *next; } Ev;
+typedef struct ev { int kind; int idx; int gen; bool ok; char *out; struct ev *next; } Ev;   /* gen: S.gen when it started */
 
 /* a clickable spot, noted by a screen while it paints (mouse.c): what it is, which one (a, b), where */
 enum { H_MENU, H_TAB, H_PAGE, H_ROW, H_CHOICE, H_SLIDER, H_SHELF, H_GUIDE };
@@ -60,6 +60,8 @@ typedef struct {
     Tab *tabs; int ntabs;              /* the file's tabs, MIMIC and MISTAKES */
     Tab mimic, mistakes;
     Live *lives; int nlives;
+    int gen;                           /* goes up each time lantern.conf is read: results from before are dropped */
+    bool reload_pending;               /* read lantern.conf again at the start of the next frame */
     /* the look (look.c) */
     bool ink, sandy; char anim[16];
     RGB t_void, t_shade, t_mist, t_text, t_pale, red;
@@ -105,7 +107,7 @@ typedef struct {
     char footer[256];
     char *alert; int alert_presses;
     char corner_text[4][128];
-    double corner_next[4];
+    double corner_next[8]; bool corner_busy[8];   /* per corner line: when it runs next, and whether it's running */
     /* INFO: the reader */
     char info_dir[512]; char shelves[8][48]; int nshelves, shelf;
     char guides[256][256]; char gtitle[256][96]; int nguides, guide, scroll; bool reading_text;
@@ -233,6 +235,7 @@ bool row_selectable(const Row *r);           /* sections, notes and tables are o
 int next_row(Page *p, int from, int dir);    /* the next row you can stand on (dir +1 / -1; 0: FROM or after) */
 int next_page(int from, int dir);            /* the next page in the left list (sub-pages aren't there) */
 void panel_up(void);                         /* from a sub-page back to its parent */
+void focus_first_row(void);                  /* into the rows (if there's one to stand on) */
 void details_tick(void);                     /* run the chosen row's details command when it's due */
 void got_details(Row *r, bool ok, char *out);
 void open_panel(const char *target);

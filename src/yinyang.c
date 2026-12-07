@@ -4,6 +4,7 @@
  * (look → face), the same as choosing it in MIMIC. */
 #include "state.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #define FLIP_SECONDS 0.7
@@ -22,8 +23,8 @@ void yinyang_flip(void) {
 /* the other face, saved and put on, while the screen is dark */
 static void swap(void) {
     const char *to = !strcmp(L("face"), "negative") ? "shadow" : "negative";
-    conf_write_look(S.path, "face", to);
-    load();
+    conf_write_look(S.path, "face", to);                   /* saved; the file watch reads it in a moment */
+    snprintf(S.conf->look[look_index("face")], 128, "%s", to);   /* and put on now (the rows stay as they are) */
     apply_look();
     restyle();
 }

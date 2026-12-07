@@ -62,7 +62,7 @@ static void view_map(struct wl_listener *l, void *data) {
 static void view_unmap(struct wl_listener *l, void *data) {
     struct view *v = wl_container_of(l, v, unmap);
     v->mapped = false;
-    if (v->is_menu) { L.menu = NULL; L.menu_up = false; return; }
+    if (v->is_menu) { if (L.menu == v) { L.menu = NULL; L.menu_up = false; } return; }
     struct view *next = front_app();
     if (next) focus_app(next);
     else menu_call("show");                              /* the last program closed: back to the menu */
@@ -72,7 +72,9 @@ static void view_commit(struct wl_listener *l, void *data) {
     struct view *v = wl_container_of(l, v, commit);
     if (!v->toplevel->base->initial_commit) return;
     const char *id = v->toplevel->app_id;
-    v->is_menu = id && !strcmp(id, MENU_ID);
+    struct view *o; bool taken = false;                  /* only one window can be the menu: the first to say so */
+    wl_list_for_each(o, &L.views, link) if (o != v && o->is_menu) taken = true;
+    v->is_menu = id && !strcmp(id, MENU_ID) && !taken;
     if (v->is_menu) wlr_scene_node_reparent(&v->tree->node, L.top);
     fit(v);
 }

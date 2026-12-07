@@ -11,15 +11,33 @@
 static unsigned char *slurp(const char *p, size_t *n) {
     FILE *f = fopen(p, "rb"); if (!f) return NULL;
     fseek(f, 0, SEEK_END); long l = ftell(f); fseek(f, 0, SEEK_SET);
+    if (l <= 0) { fclose(f); return NULL; }
     unsigned char *d = malloc(l); if (fread(d, 1, l, f) != (size_t) l) { free(d); d = NULL; }
     fclose(f); if (n) *n = l; return d;
+}
+
+/* a font file that stb_truetype can read safely: whole, and every table it lists inside the file
+   (stb_truetype trusts the file, so a cut or empty one would make it read past the end) */
+static bool font_ok(const unsigned char *d, size_t n) {
+    if (!d || n < 12) return false;
+    size_t off = (d[0] == 't' && d[1] == 't' && d[2] == 'c' && d[3] == 'f') ? ((size_t) d[12] << 24 | d[13] << 16 | d[14] << 8 | d[15]) : 0;
+    if (off + 12 > n) return false;
+    size_t tables = (size_t) d[off + 4] << 8 | d[off + 5];
+    if (!tables || off + 12 + tables * 16 > n) return false;
+    for (size_t t = 0; t < tables; t++) {
+        const unsigned char *r = d + off + 12 + t * 16;
+        size_t at = (size_t) r[8] << 24 | r[9] << 16 | r[10] << 8 | r[11], len = (size_t) r[12] << 24 | r[13] << 16 | r[14] << 8 | r[15];
+        if (at > n || len > n - at) return false;
+    }
+    return true;
 }
 
 static bool load_font(stbtt_fontinfo *fi, unsigned char **data, const char *const *paths) {
     for (int i = 0; paths[i]; i++) {
         if (!*paths[i]) continue;
-        unsigned char *d = slurp(paths[i], NULL);
-        if (d && stbtt_InitFont(fi, d, stbtt_GetFontOffsetForIndex(d, 0))) { free(*data); *data = d; return true; }
+        size_t n = 0;
+        unsigned char *d = slurp(paths[i], &n);
+        if (d && font_ok(d, n) && stbtt_InitFont(fi, d, stbtt_GetFontOffsetForIndex(d, 0))) { free(*data); *data = d; return true; }
         free(d);
     }
     return false;

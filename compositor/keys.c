@@ -64,6 +64,13 @@ static bool handle_bind(uint32_t mods, xkb_keysym_t sym) {
     return false;
 }
 
+/* keys whose press lantern kept (a shortcut): their release is kept too, so programs never see half a key */
+static uint32_t kept[16]; static int nkept;
+static bool was_kept(uint32_t code, bool forget) {
+    for (int i = 0; i < nkept; i++) if (kept[i] == code) { if (forget) kept[i] = kept[--nkept]; return true; }
+    return false;
+}
+
 static void keyboard_key(struct wl_listener *l, void *data) {
     struct keyboard *k = wl_container_of(l, k, key);
     struct wlr_keyboard_key_event *ev = data;
@@ -91,6 +98,8 @@ static void keyboard_key(struct wl_listener *l, void *data) {
             for (int b = 0; b < L.nbinds; b++) if (L.binds[b].tap_super) { do_cmd(L.binds[b].cmd); handled = true; }
         }
     }
+    if (ev->state == WL_KEYBOARD_KEY_STATE_PRESSED) { if (handled && nkept < 16 && !was_kept(ev->keycode, false)) kept[nkept++] = ev->keycode; }
+    else if (was_kept(ev->keycode, true)) handled = true;
     if (!handled) {
         wlr_seat_set_keyboard(L.seat, k->wlr);
         wlr_seat_keyboard_notify_key(L.seat, ev->time_msec, ev->keycode, ev->state);

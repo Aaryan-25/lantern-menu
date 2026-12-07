@@ -82,6 +82,7 @@ const char *conf_look(Conf *c, const char *key) { int i = look_index(key); retur
 int conf_check_look(const char *key, const char *value, char *why, int n) {
     int i = look_index(key);
     if (i < 0) { snprintf(why, n, "look has no `%s`", key); return -1; }
+    if (strchr(value, '\n') || strchr(value, '\r') || strlen(value) >= 128) { snprintf(why, n, "look %s: one line, under 128 letters", key); return -1; }
     if (key[0] && strchr("vsmtp", key[0]) && look_free(key) && strcmp(key, "picture")) {
         if (!strcmp(key, "void") || !strcmp(key, "shade") || !strcmp(key, "mist") || !strcmp(key, "text") || !strcmp(key, "pale")) {
             if (strlen(value) != 7 || value[0] != '#') { snprintf(why, n, "look %s: a colour is written like #1c1c1c", key); return -1; }
@@ -102,7 +103,7 @@ static void strip_note(char *s) {
     for (char *p = s; *p; p++) {
         if (*p == '\\' && p[1] == '#') { memmove(p, p + 1, strlen(p)); continue; }
         if (q) { if (*p == q) q = 0; continue; }
-        if (*p == '\'' || *p == '"') { q = *p; continue; }
+        if ((*p == '\'' || *p == '"') && (p == s || p[-1] == ' ' || p[-1] == '\t')) { q = *p; continue; }   /* a word in quotes (not Don't) */
         if (*p == '#' && (p == s || p[-1] == ' ' || p[-1] == '\t') && (p[1] == 0 || p[1] == ' ' || p[1] == '\t')) { *p = 0; break; }
     }
     char *e = s + strlen(s);
@@ -270,12 +271,13 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         char *r = rest;
         if (!strncmp(r, "every ", 6)) { cn.every = atof(r + 6); r = after_word(after_word(r)); }
         snprintf(cn.cmd, sizeof cn.cmd, "%s", r);
+        if (c->ncorners >= 8) { ERR("%s: at most 8 corner lines", where); return; }
         c->corners = realloc(c->corners, sizeof *c->corners * (c->ncorners + 1));
         c->corners[c->ncorners++] = cn;
         return; }
     default: break;
     }
-    if (!strcmp(first, "every") && st->page && !st->row) { st->page->every = atof(rest); return; }
+    if (!strcmp(first, "every") && st->page && !st->row) { st->page->every = atof(rest); if (st->page->every < 0.5) st->page->every = 0.5; return; }
     if ((!strcmp(first, "rows") || !strcmp(first, "do")) && st->page && !st->row) {
         if (!*rest) { ERR("%s: `%s` needs a command", where, first); return; }
         char **slot = first[0] == 'r' ? &st->page->rows_cmd : &st->page->do_cmd;
@@ -345,8 +347,8 @@ static void read_file(Conf *c, const char *path, State *st, int depth) {
     if (!f) { ERR("%s: can't read this file", path); return; }
     if (c->nfiles < 16) snprintf(c->files[c->nfiles++], 512, "%s", path);
     const char *base = strrchr(path, '/'); base = base ? base + 1 : path;
-    char line[2048]; int n = 0;
-    while (fgets(line, sizeof line, f)) {
+    char *line = NULL; size_t lcap = 0; int n = 0;
+    while (getline(&line, &lcap, f) > 0) {
         n++;
         char *s = skipw(line);
         if (!*s || *s == '#' || *s == '\n') continue;
@@ -355,6 +357,7 @@ static void read_file(Conf *c, const char *path, State *st, int depth) {
         char where[64]; snprintf(where, sizeof where, "%.48s:%d", base, n);
         one_line(c, s, where, path, st, depth);
     }
+    free(line);
     fclose(f);
 }
 
@@ -433,10 +436,26 @@ void conf_free(Conf *c) {
 }
 
 /* change one look line in the file itself, keeping every other line and note */
-int conf_write_look(const char *path, const char *key, const char *value) {
+/* the file that holds the `look` section: the main file, or the first included one that has it */
+static bool has_look(const char *path) {
+    FILE *f = fopen(path, "r"); if (!f) return false;
+    char *line = NULL; size_t cap = 0; bool yes = false;
+    while (!yes && getline(&line, &cap, f) > 0) { char *s = skipw(line); s[strcspn(s, " \t\r\n")] = 0; if (!strcmp(s, "look")) yes = true; }
+    free(line); fclose(f);
+    return yes;
+}
+
+int conf_write_look(const char *main_path, const char *key, const char *value) {
+    char why[256]; if (conf_check_look(key, value, why, sizeof why)) return -1;
+    Conf *c = conf_load(main_path);                              /* look may live in an included file: write there */
+    char chosen[512]; snprintf(chosen, sizeof chosen, "%s", main_path);
+    for (int i = 0; i < c->nfiles; i++) if (has_look(c->files[i])) { snprintf(chosen, sizeof chosen, "%s", c->files[i]); break; }
+    conf_free(c);
+    char real[4096]; const char *path = realpath(chosen, real) ? real : chosen;   /* a link: change the file it points at */
     FILE *f = fopen(path, "r");
-    char **lines = NULL; int n = 0; char buf[2048];
-    if (f) { while (fgets(buf, sizeof buf, f)) { buf[strcspn(buf, "\n")] = 0; lines = realloc(lines, sizeof *lines * (n + 1)); lines[n++] = strdup(buf); } fclose(f); }
+    char **lines = NULL; int n = 0; char *buf = NULL; size_t bcap = 0;
+    if (f) { while (getline(&buf, &bcap, f) > 0) { buf[strcspn(buf, "\n")] = 0; lines = realloc(lines, sizeof *lines * (n + 1)); lines[n++] = strdup(buf); } fclose(f); }
+    free(buf);
     int start = -1;
     for (int i = 0; i < n; i++) { char *s = skipw(lines[i]); if (!strcmp(s, "look")) { start = i; break; } }
     char nl[256]; snprintf(nl, sizeof nl, "  %s  %s", key, value);
@@ -454,7 +473,7 @@ int conf_write_look(const char *path, const char *key, const char *value) {
         }
         if (at < 0) insert = start + 1;
     }
-    char tmp[600]; snprintf(tmp, sizeof tmp, "%s.new", path);
+    char tmp[4200]; snprintf(tmp, sizeof tmp, "%s.new", path);
     FILE *o = fopen(tmp, "w");
     if (!o) return -1;
     if (start < 0) fprintf(o, "look\n%s\n\n", nl);
@@ -481,22 +500,60 @@ bool number(const char *s, double *out) {
 }
 
 /* {value} becomes the value, safely quoted; a secret row's value only ever reaches the command as $FATE_VALUE */
-char *fill(const char *cmd, const char *value, bool secret) {
-    char q[1024] = "'"; size_t k = 1;
-    for (const char *v = value; *v && k < sizeof q - 6; v++) {
-        if (*v == '\'') { memcpy(q + k, "'\\''", 4); k += 4; } else q[k++] = *v;
-    }
-    q[k++] = '\''; q[k] = 0;
-    const char *rep = secret ? "\"$FATE_VALUE\"" : q;
-    size_t len = strlen(cmd) + 1;
-    for (const char *p = cmd; (p = strstr(p, "{value}")); p += 7) len += strlen(rep);
-    char *out = malloc(len), *o = out;
+/* Put VALUE where {KEY} is in CMD so that the shell always takes it as plain text, wherever {KEY} sits: outside
+   quotes it's put in '...'; inside "..." its \ " $ ` are escaped; inside '...' the quote is closed around it.
+   With ENV (a variable's name), "$ENV" goes in instead, so the value never enters the command at all. */
+static char *fill_key(const char *cmd, const char *key, const char *value, const char *env) {
+    size_t klen = strlen(key), vlen = value ? strlen(value) : 0, cap = strlen(cmd) + 64, len = 0;
+    for (const char *p = cmd; (p = strstr(p, key)); p += klen) cap += vlen * 4 + 32;
+    char *out = malloc(cap);
+    char q = 0;                                                  /* 0: outside quotes, or the quote we're inside */
+    #define PUT(c) (out[len++] = (c))
     for (const char *p = cmd; *p;) {
-        if (!strncmp(p, "{value}", 7)) { strcpy(o, rep); o += strlen(rep); p += 7; }
-        else *o++ = *p++;
+        if (!strncmp(p, key, klen)) {
+            if (env) {
+                const char *f = !q ? "\"$%s\"" : q == '"' ? "${%s}" : "'\"$%s\"'";
+                len += snprintf(out + len, cap - len, f, env);
+            } else if (q == '"') {
+                for (size_t i = 0; i < vlen; i++) { if (strchr("\\\"$`", value[i])) PUT('\\'); PUT(value[i]); }
+            } else {                                             /* outside, or inside '...': both end up in '...' */
+                if (!q) PUT('\'');
+                for (size_t i = 0; i < vlen; i++) { if (value[i] == '\'') { PUT('\''); PUT('\\'); PUT('\''); } PUT(value[i]); }
+                if (!q) PUT('\'');
+            }
+            p += klen; continue;
+        }
+        char c = *p++;
+        if (q != '\'' && c == '\\' && *p) { PUT(c); PUT(*p++); continue; }   /* \x: x is plain, quote or not */
+        if (!q && (c == '\'' || c == '"')) q = c;
+        else if (q && c == q) q = 0;
+        PUT(c);
     }
-    *o = 0;
+    #undef PUT
+    out[len] = 0;
     return out;
+}
+
+/* {value}: as plain text, or (secret, and always for admin commands) as "$FATE_VALUE", never in the command */
+char *fill(const char *cmd, const char *value, bool secret) { return fill_key(cmd, "{value}", value, secret ? "FATE_VALUE" : NULL); }
+
+/* {action}: a live page's row's action, for the page's `do` command */
+char *fill_action(const char *cmd, const char *action) { return fill_key(cmd, "{action}", action, NULL); }
+
+/* S in single quotes, for building a shell command around a path */
+char *shell_quote(const char *s) { return fill_key("{x}", "{x}", s, NULL); }
+
+/* the folder for lantern's sockets and scratch files: $XDG_RUNTIME_DIR, or /tmp/lantern-UID, which must be ours and
+   private (another user could otherwise make it first and listen in); NULL if neither can be had */
+const char *runtime_dir(void) {
+    static char dir[300];
+    const char *d = getenv("XDG_RUNTIME_DIR");
+    if (d && *d) { snprintf(dir, sizeof dir, "%s", d); return dir; }
+    snprintf(dir, sizeof dir, "/tmp/lantern-%d", (int) getuid());
+    mkdir(dir, 0700);
+    struct stat st;
+    if (lstat(dir, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 077)) return NULL;
+    return dir;
 }
 
 /* FNV-1a: a short stable name for a command, so lantern-admin can find an approved one */

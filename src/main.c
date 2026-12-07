@@ -44,8 +44,8 @@ void command(const char *cmd) {
     else if (!strncmp(cmd, "info", 4)) { window_show(); open_info(cmd[4] ? cmd + 5 : NULL); }
     else if (!strcmp(cmd, "continue")) { window_show(); show_menu("main", false, 0); show_continue(); }
     else if (!strncmp(cmd, "alert", 5)) { window_show(); free(S.alert); S.alert = strdup(cmd[5] ? cmd + 6 : "Red alert"); S.alert_presses = 0; S.dirty = true; event("alert"); }
-    else if (!strcmp(cmd, "reload")) { load(); apply_look(); restyle(); }
-    else if (!strcmp(cmd, "hide")) { if (S.shown) leave("hide"); }
+    else if (!strcmp(cmd, "reload")) S.reload_pending = true;   /* at the start of the next frame: nothing is using rows then */
+    else if (!strcmp(cmd, "hide")) { if (S.shown) leave("hide"); }   /* hide (not close), even when not in the background */
     else if (!strcmp(cmd, "quit")) S.quit = true;                /* really stop, even in the background */
     else if (!strcmp(cmd, "flip")) yinyang_flip();               /* the Lantern desktop's Super+i */
 }
@@ -64,32 +64,37 @@ static void tick(void) {
     Ev *q = take_events();
     while (q) {
         Ev *n = q->next;
+        if (q->gen >= 0 && q->gen != S.gen && q->kind != E_PICTURE) { free(q->out); free(q); q = n; continue; }   /* for rows that are gone */
         if (q->kind == E_CMD) effect(q->out, NULL);              /* words from outside: any WHAT (effects.c) */
         else if (q->kind == E_WATCH) watch_done(q->idx, q->ok, q->out);
         else if (q->kind == E_PICTURE) picture_done(q->ok, q->out);
         else if (q->kind == E_DETAILS) { Row *r = row_by_idx(q->idx); if (r) got_details(r, q->ok, q->out); }
         else if (q->kind == E_ROWS) got_rows(q->idx, q->ok, q->out);
-        else if (q->kind == E_CORNER) { if (q->ok) { char one[128] = ""; sscanf(q->out, "%127[^\n]", one); snprintf(S.corner_text[q->idx], 128, "%s", one); } S.dirty = true; }
+        else if (q->kind == E_CORNER && q->idx < S.conf->ncorners && q->idx < 8) {   /* idx: the corner line */
+            S.corner_busy[q->idx] = false;
+            if (q->ok) { char one[128] = ""; sscanf(q->out, "%127[^\n]", one); snprintf(S.corner_text[S.conf->corners[q->idx].corner], 128, "%s", one); }
+            S.dirty = true;
+        }
         else { Row *r = row_by_idx(q->idx); if (r) { if (q->kind == E_VALUE) got_value(r, q->ok, q->out); else applied(r, q->ok, q->out); } }
         free(q->out); free(q); q = n;
     }
-    /* lantern.conf saved: read it again and redraw */
+    /* lantern.conf saved (or reload asked for): read it again and redraw */
     static double last_check;
-    if (t - last_check > 0.5) {
+    if (S.reload_pending || t - last_check > 0.5) {
         last_check = t;
-        if (changed()) {
+        if (S.reload_pending || changed()) {
+            S.reload_pending = false;
             char old[48][128]; memcpy(old, S.conf->look, sizeof old);
             load();
             if (S.tab >= S.ntabs) S.tab = 0;
             if (memcmp(old, S.conf->look, sizeof old)) { apply_look(); restyle(); }
             else if (S.mode == M_PANEL) page_change(false, false);
-            effects_reset();
             snprintf(S.footer, sizeof S.footer, "lantern.conf changed: Lantern redrew itself");
         }
     }
     /* rows and pages that read themselves again every so often; the corners */
     static double live_next;
-    if (S.mode == M_PANEL && cur_page() && cur_page()->rows_cmd && cur_page()->every > 0 && t > live_next) { live_next = t + cur_page()->every; load_live_page(cur_page()); }
+    if (S.shown && S.mode == M_PANEL && cur_page() && cur_page()->rows_cmd && cur_page()->every > 0 && t > live_next) { live_next = t + cur_page()->every; load_live_page(cur_page()); }
     details_tick();
     effects_tick();
     static double pic_next;                                   /* a script picture, every picture_every seconds */
@@ -97,18 +102,24 @@ static void tick(void) {
     if (strcmp(pe, "never") && S.shown && S.mode == M_MENU && t > pic_next) { if (pic_next) picture_refresh(); pic_next = t + atoi(pe); }
     if (S.toast[0] && S.shown && !S.toast_until) { S.toast_until = t + 5; S.dirty = true; }      /* waited for the menu */
     if (S.toast[0] && S.toast_until && t > S.toast_until) { S.toast[0] = 0; S.dirty = true; }
-    if (S.mode == M_PANEL) { Page *p = cur_page(); for (int i = 0; p && i < p->nrows; i++) { Live *lv = live(&p->rows[i]); if (p->rows[i].every > 0 && lv->next_read > 0 && t >= lv->next_read && !lv->reading) read_row(&p->rows[i]); } }
+    if (S.shown && S.mode == M_PANEL) { Page *p = cur_page(); for (int i = 0; p && i < p->nrows; i++) { Live *lv = live(&p->rows[i]); if (p->rows[i].every > 0 && lv->next_read > 0 && t >= lv->next_read && !lv->reading) read_row(&p->rows[i]); } }
     for (int c = 0; c < S.conf->ncorners && c < 8; c++) {
         Corner *cn = &S.conf->corners[c];
-        if (t >= S.corner_next[cn->corner]) { S.corner_next[cn->corner] = t + (cn->every > 0 ? cn->every : 3600); job(E_CORNER, cn->corner, cn->cmd, false, false, 8, NULL); }
+        if (t >= S.corner_next[c] && !S.corner_busy[c]) {
+            S.corner_next[c] = t + (cn->every > 0 ? cn->every : 3600); S.corner_busy[c] = true;
+            job(E_CORNER, c, cn->cmd, false, false, 8, NULL);
+        }
     }
     /* a long label is sliding: paint again, 30 times a second */
     static double last_slide;
     if (S.scrolling && t - last_slide > 1.0 / 30) { last_slide = t; S.dirty = true; }
     /* tests: what the last picture said */
-    if (access("/tmp/lantern-menu-dump-now", F_OK) == 0) {
-        unlink("/tmp/lantern-menu-dump-now");
-        FILE *f = fopen("/tmp/lantern-menu-drawn.txt", "w");
+    char ask[400], ans[400]; const char *rd = runtime_dir();
+    snprintf(ask, sizeof ask, "%s/lantern-menu-dump-now", rd ? rd : "/nonexistent");
+    snprintf(ans, sizeof ans, "%s/lantern-menu-drawn.txt", rd ? rd : "/nonexistent");
+    if (rd && access(ask, F_OK) == 0) {                       /* in the private runtime folder, not /tmp */
+        unlink(ask);
+        FILE *f = fopen(ans, "w");
         if (f) { fputs(drawn_text(), f); fclose(f); }
     }
     /* a red alert from a file */
@@ -128,7 +139,7 @@ static void tick(void) {
     if (S.leaving && (fly >= 1 || !S.sandy)) {
         S.leaving = false;
         if (!strncmp(S.after, "lantern ", 8)) free(ask_lantern(S.after + 8));   /* e.g. focus ID: the desktop switches */
-        window_done();                                        /* hide first, so what runs next can take the screen */
+        if (!strcmp(S.after, "hide")) window_hide(); else window_done();   /* first, so what runs next can take the screen */
         if (!strncmp(S.after, "run ", 4)) launch(S.after + 4);
     }
     /* fades between the sand and the sharp picture */
@@ -194,6 +205,13 @@ static bool open_window(void) {
 }
 
 /* ------------------------------------------------------------------ the command line */
+/* argv[from..] as one line of words, cut to fit OUT */
+static void join_words(char *out, size_t n, int argc, char **argv, int from) {
+    size_t len = 0; out[0] = 0;
+    for (int i = from; i < argc && len + 1 < n; i++)
+        len += snprintf(out + len, n - len, "%s%s", i > from ? " " : "", argv[i]), len = len < n ? len : n - 1;
+}
+
 static Row *find_row(Conf *c, const char *name) {           /* NAME, or TAB / PAGE / NAME */
     char want[3][96] = { "", "", "" }; int n = 0;
     char tmp[300]; snprintf(tmp, sizeof tmp, "%s", name);
@@ -238,7 +256,7 @@ static int command_line(int argc, char **argv) {             /* returns -1 to go
     }
     if (argc > 1 && !strcmp(argv[1], "--send")) {             /* tell the running one */
         char msg[1024] = "";
-        for (int i = 2; i < argc; i++) { if (i > 2) strcat(msg, " "); strncat(msg, argv[i], sizeof msg - strlen(msg) - 2); }
+        join_words(msg, sizeof msg, argc, argv, 2);
         if (daemon_send(*msg ? msg : "show")) return 0;
         fprintf(stderr, "lantern-menu isn't running in the background (start it with: lantern-menu --daemon)\n"); return 1;
     }
@@ -271,7 +289,7 @@ int main(int argc, char **argv) {
     S.start_hidden = S.daemon && !under_lantern();
     if (under_lantern()) S.daemon = true;                     /* on the Lantern desktop the menu never closes, only hides */
     char start[1024] = "";                                    /* lantern-menu fate WEAVE / Sound: what to open first */
-    for (int i = first; i < argc; i++) { if (i > first) strcat(start, " "); strncat(start, argv[i], sizeof start - strlen(start) - 2); }
+    join_words(start, sizeof start, argc, argv, first);
     if (daemon_send(*start ? start : "show")) {               /* one is already running: it shows (or opens there) */
         if (S.daemon) fprintf(stderr, "lantern-menu is already running in the background\n");
         return 0;

@@ -71,12 +71,15 @@ static void panel_key(SDL_Keycode k, bool back) {
     if (!S.focus_rows) {                                          /* on the pages */
         Tab *t = cur_tab();
         if ((k == SDLK_UP || k == SDLK_DOWN) && t->npages) { S.page = next_page(S.page, k == SDLK_DOWN ? 1 : -1); S.row = 0; sound("move"); page_change(false, false); }
-        else if ((k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) && page && page->nrows) { S.focus_rows = true; S.row = next_row(page, 0, 0); sound("choose"); S.dirty = true; }
+        else if ((k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) && page && page->nrows) { focus_first_row(); if (S.focus_rows) sound("choose"); }
         else if (back) show_menu("main", false, 0);
         return;
     }
     /* on the rows */
-    if ((k == SDLK_UP || k == SDLK_DOWN) && page->nrows) { S.row = next_row(page, S.row, k == SDLK_DOWN ? 1 : -1); sound("move"); S.dirty = true; return; }
+    if ((k == SDLK_UP || k == SDLK_DOWN) && page && page->nrows) {
+        int i = next_row(page, S.row, k == SDLK_DOWN ? 1 : -1); if (i >= 0) S.row = i;
+        sound("move"); S.dirty = true; return;
+    }
     if (k == SDLK_RIGHT && r && r->kind == K_LINK) { apply_row(r); return; }        /* → goes deeper, like Enter */
     bool pickable = r && (r->kind == K_TOGGLE || r->kind == K_CHOICE || r->kind == K_SLIDER);
     if ((k == SDLK_LEFT || k == SDLK_RIGHT) && pickable) {

@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -41,6 +42,8 @@ static void answer(char *cmd, char *out, size_t cap) {
 static int ctl_ready(int fd, uint32_t mask, void *data) {
     int c = accept4(fd, NULL, NULL, SOCK_CLOEXEC);
     if (c < 0) return 0;
+    struct timeval tv = { 0, 200000 };                        /* a client that never sends can't hold the desktop up */
+    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv); setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     char buf[1024] = { 0 };
     ssize_t n = read(c, buf, sizeof buf - 1);
     if (n > 0) {
@@ -54,6 +57,7 @@ static int ctl_ready(int fd, uint32_t mask, void *data) {
 }
 
 void control_start(void) {
+    if (!runtime_dir()) { wlr_log(WLR_ERROR, "lantern: no safe folder for lantern.sock (set XDG_RUNTIME_DIR)"); return; }
     struct sockaddr_un a = { .sun_family = AF_UNIX };
     snprintf(a.sun_path, sizeof a.sun_path, "%s/lantern.sock", runtime_dir());
     unlink(a.sun_path);

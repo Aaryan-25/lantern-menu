@@ -63,6 +63,7 @@ void event(const char *name) {
 }
 
 static double next_at[256];                                    /* when each `every` / `watch` is due */
+static bool running[256];                                      /* a watch's command is still running */
 static char *last_out[256];                                    /* each watch's last output */
 
 /* once a frame (main.c): the `every`s that are due, and the watches to run (their commands run in threads) */
@@ -72,17 +73,19 @@ void effects_tick(void) {
     if (S.ring_once && t - S.pulse_t0 > 1) S.ring_once = false;
     for (int i = 0; S.conf && i < S.conf->nhooks && i < 256; i++) {
         Hook *h = &S.conf->hooks[i];
-        if (h->kind == EV_ON || t < next_at[i]) continue;
+        if (h->kind == EV_ON || t < next_at[i] || running[i]) continue;
         bool first = next_at[i] == 0;
         next_at[i] = t + h->every;
         if (h->kind == EV_EVERY) { if (!first) effect(h->what, NULL); }
-        else job(E_WATCH, i, h->cmd, false, false, 15, NULL);
+        else { running[i] = true; job(E_WATCH, i, h->cmd, false, false, 15, NULL); }
     }
 }
 
 /* a watch's command finished: if it printed something different from last time, do its WHAT */
 void watch_done(int i, bool ok, const char *out) {
-    if (!S.conf || i >= S.conf->nhooks || i >= 256) return;
+    if (i < 0 || i >= 256) return;
+    running[i] = false;
+    if (!S.conf || i >= S.conf->nhooks) return;
     char now_out[512]; snprintf(now_out, sizeof now_out, "%s", ok ? out : "(failed)");
     size_t n = strlen(now_out); while (n && (now_out[n - 1] == '\n' || now_out[n - 1] == ' ')) now_out[--n] = 0;
     bool changed = last_out[i] && strcmp(last_out[i], now_out);   /* the first run only remembers */
@@ -92,7 +95,7 @@ void watch_done(int i, bool ok, const char *out) {
 
 /* lantern.conf was read again: the hooks may have moved, so start the counting over */
 void effects_reset(void) {
-    for (int i = 0; i < 256; i++) { next_at[i] = 0; free(last_out[i]); last_out[i] = NULL; }
+    for (int i = 0; i < 256; i++) { next_at[i] = 0; running[i] = false; free(last_out[i]); last_out[i] = NULL; }
 }
 
 /* ------------------------------------------------------------------ notifications */

@@ -92,7 +92,7 @@ static void draw_value(const Layout *L, Row *r, Live *lv, int i, int y, bool on)
     int W = L->W, H = L->H, VX = L->VX, END = L->DX - 10, LH = L->LH; float f = L->f;
     RGB vc = on ? S.t_pale : S.t_text;
     if (lv->buf) {                                                /* typing in place */
-        char shown[600]; if (r->secret) { size_t k = 0; for (const char *p = lv->buf; *p && k < 590; p++) if ((*p & 0xC0) != 0x80) { memcpy(shown + k, "•", 3); k += 3; } shown[k] = 0; } else snprintf(shown, sizeof shown, "%s", lv->buf);
+        char shown[600]; if (r->secret) { size_t k = 0; for (const char *p = lv->buf; *p && k < 590; p++) if ((*p & 0xC0) != 0x80) { memcpy(shown + k, "•", 3); k += 3; } shown[k] = 0; } else snprintf(shown, sizeof shown - 4, "%s", lv->buf);   /* room for the cursor */
         strcat(shown, "▏"); text_fit(VX, y, shown, S.t_pale, f, END - VX, true);
     } else if (r->kind == K_ACTION || r->kind == K_ERROR) {
         if (r->value0 && *r->value0) text_fit(VX, y, r->value0, vc, f, END - VX, on);
@@ -224,7 +224,9 @@ unsigned char *panel_picture(void) {
     int lamp_y = page_y;
     if (page) {
         if (S.row >= page->nrows) S.row = page->nrows ? page->nrows - 1 : 0;
-        if (S.focus_rows && page->nrows && !row_selectable(&page->rows[S.row])) S.row = next_row(page, S.row, 0);
+        if (S.focus_rows && (!page->nrows || !row_selectable(&page->rows[S.row]))) {
+            int i = next_row(page, S.row, 0); S.focus_rows = i >= 0; S.row = i >= 0 ? i : 0;
+        }
         int h[1024], n = page->nrows < 1024 ? page->nrows : 1024;
         for (int i = 0; i < n; i++) h[i] = row_height(&L, &page->rows[i], live(&page->rows[i]));
         int top = 0, sum = 0;                                     /* scroll so the chosen row fits */

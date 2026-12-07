@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 void tell_menu(const char *words) {
+    if (!runtime_dir()) return;
     struct sockaddr_un a = { .sun_family = AF_UNIX };
     snprintf(a.sun_path, sizeof a.sun_path, "%s/lantern-menu.sock", runtime_dir());
     int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);

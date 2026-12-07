@@ -28,11 +28,6 @@ void run(const char *cmd) {
     }
 }
 
-const char *runtime_dir(void) {
-    const char *d = getenv("XDG_RUNTIME_DIR");
-    return d && *d ? d : "/tmp";
-}
-
 /* lantern.conf, read by the same reader as lantern-menu's: the keys, the idle screen and (at start) `start` */
 void load_conf(bool run_start) {
     Conf *c = conf_load(conf_path());
