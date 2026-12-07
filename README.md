@@ -1,0 +1,57 @@
+# lantern-menu
+
+A game-like menu made of sand (a lamp for a cursor, a carved diamond, the moon, dust in the air) and FATE, a
+settings panel whose tabs, pages and rows all come from one text file, `lantern.conf`. It's one standalone
+program: no desktop of its own needed. It started as the menu of Golem's Lantern desktop.
+
+## Build and run (Linux)
+You need a C compiler, `make`, `pkg-config`, **SDL3** and **OpenGL 3.3**.
+```
+git clone https://github.com/Aaryan-25/lantern-menu && cd lantern-menu
+make
+./lantern-menu
+```
+SDL3 packages: Arch `sdl3`, Fedora 41+ `SDL3-devel`, Debian 13 / Ubuntu 25.04+ `libsdl3-dev`.
+On older systems, build SDL3 from github.com/libsdl-org/SDL (cmake) first.
+
+```
+./lantern-menu                     the menu
+./lantern-menu fate WEAVE / Sound  straight to a page of FATE
+./lantern-menu --check             every mistake in lantern.conf, with its line
+./lantern-menu --set Volume 40     change a row without opening anything
+make install                       to /usr/local (PREFIX=... to change)
+```
+The first run copies `lantern.conf` to `~/.config/shadow/lantern.conf`. Change that copy: saved changes show
+at once. Every line is explained in `info/BUILD/lantern-conf.md`.
+
+## Where things are
+```
+src/
+├── main.c          start-up, and the loop: keys → tick (update) → render (draw)
+├── state.h         everything the program remembers (S), and who offers which functions
+├── keys.c          what every key does, on every screen
+├── look.c          the `look` settings → colours, sizes, speeds
+├── commands.c      the only place that runs other programs (in threads, with time limits)
+├── sound.c         the soft move / choose tones
+├── conf.c, conf.h  reads lantern.conf; a broken line becomes a MISTAKES row, never a crash
+├── screens/        WHAT to show: each paints a picture in memory
+│   ├── menu.c      the menu and SLUMBER
+│   ├── panel.c     FATE: tabs, pages, rows
+│   ├── info.c      the guide reader
+│   └── alert.c     red alert
+└── draw/           HOW to show it
+    ├── text.c      letters
+    ├── cursor.c    the diamond, and where the lamp glides
+    └── sand.c      the sand, on the GPU (the only file that uses OpenGL)
+```
+Three rules keep bugs easy to find: screens never touch the GPU; only `commands.c` runs programs; only
+`keys.c` reads keys.
+
+## Fonts
+Put any TTF at `fonts/lantern.ttf` (or set `font` in the look) and the menu uses it. Without one it uses
+DejaVu Serif Bold.
+
+## Quick checks
+`make check SDL_INCLUDE=path/to/SDL/include` compiles every file without linking.
+`LANTERN_SHOT=out.ppm LANTERN_SIZE=1280x720 ./lantern-menu` draws for 4 seconds, saves the screen, and quits
+(`LANTERN_SHOT_THEN="fate WEAVE / Sound"` adds a second picture).

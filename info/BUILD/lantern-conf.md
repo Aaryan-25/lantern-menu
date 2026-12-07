@@ -1,0 +1,111 @@
+# lantern.conf reference
+
+`~/.config/shadow/lantern.conf` is the whole program: the menu's words, the look, and FATE's tabs, pages and rows.
+Save it and lantern-menu redraws itself at once, wherever you are in it. `lantern-menu --check` lists every mistake with its line. A mistake never stops it: the rest still works, and a
+**MISTAKES** tab (in red) shows what's wrong.
+
+## The shape
+```
+look                        the look (MIMIC writes here too)
+  face   shadow
+menu                        the menu's words and what each does
+  word   FATE  panel
+include  lantern.d/*.conf      more files, read as if they were written here
+tab WEAVE                   a big word along the top
+  page Sound                a page inside it
+    about  Volume and mute.
+    choice Volume           a row: its kind, then its name
+      read    pamixer --get-volume
+      set     pamixer --set-volume {value}
+      choices 0 25 50 75 100
+      marks   · __ ____ ______ ________
+      help    How loud everything is.
+```
+- The **first word** of each line says what it is. Indentation is only for reading.
+- `#` starts a note when it stands alone: `# like this`. `#1c1c1c`, `a#b` and quoted `"#"` are not notes.
+- Tabs and pages appear in the order written. The same tab name in two places (or two files) is one tab.
+- **MIMIC** (the look) is always added after WEAVE, or at the end if there's no WEAVE.
+
+## Rows
+| Kind | Shows | ←→ | Enter | Needs |
+|---|---|---|---|---|
+| `action` | its name | | runs `run` | `run` |
+| `toggle` | on · off | pick | applies (with nothing picked, flips) | `set` (`read` to show the state) |
+| `choice` | every choice in a line | pick | applies | `set`, `choices` |
+| `slider` | a bar and the number | step by `range`'s step | applies | `set`, `range` |
+| `text` | the value | | type in place, Enter keeps, Esc cancels | `set` |
+| `show` | the value | | reads it again | `read` |
+| `link` | › | | opens another page | `to` |
+
+## Row lines
+| Line | Meaning |
+|---|---|
+| `read COMMAND` | prints the value now. Run when the page opens and after every change |
+| `set COMMAND` | changes it. `{value}` becomes the picked value, safely quoted |
+| `run COMMAND` | what an action does |
+| `help TEXT` | shown at the bottom while the row is chosen |
+| `choices A B C` | a choice's (or toggle's) values. Quotes keep words together: `choices "very low" low` |
+| `marks A B C` | draw these instead of the choices, one for one: `marks _ __ ___` |
+| `style bars` | draw a choice as growing bars ▮ ▮▮ ▮▮▮ (no marks needed) |
+| `range LOW HIGH [STEP]` | a slider's ends and step (step 1 if left out) |
+| `every SECONDS` | read again every so often (battery, memory) |
+| `admin` | runs with `sudo -n` (or `doas -n`), so it works only where no password is asked |
+| `secret` | a text row whose typing shows as dots. Its value reaches the command only as `$FATE_VALUE`, never in the command line |
+| `to TAB / PAGE` | where a link goes |
+
+**How values are read.** A toggle counts `on`, `yes`, `true`, `1`, `enabled` as on. A slider takes the first
+number in the output. A choice matches a choice by name (ignoring case), or the nearest number if all choices
+are numbers. A show row shows the whole output on one line.
+
+**What a command gets.** Commands run with `sh -c`, so pipes, `&&` and scripts work. The picked value is in
+`{value}` and also in `$FATE_VALUE`. A command's last line of output is shown when it succeeds; when it fails,
+its error is shown in red. A read may take 8 seconds, a change 60, then it's stopped.
+
+## Look
+Under `look`, one line per setting: `face`, `animations`, `drift`, `dust`, `transitions`, `transition_speed`,
+`lamp`, `lamp_size`, `lamp_glow`, `lamp_speed`, `ring`, `shine`, `diamond`, `picture`, `idle`, `waking`,
+`night_light`, `sounds`, `sound_volume`, `red_alert`, `smoothness`, `font`, `font_size`, and the colours
+`void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The MIMIC tab lists every choice.
+
+## The menu
+```
+menu                         the main menu
+  word  FATE      panel      open FATE (or: panel WEAVE / Sound)
+  word  INFO      info       the guide reader (or: info /some/folder)
+  word  SLUMBER   menu SLUMBER
+  word  CLOSE     quit
+menu SLUMBER                 another menu, opened by `menu SLUMBER`
+  word  SLEEP     run systemctl suspend
+  word  BACK      back
+```
+A word's action: `panel`, `info`, `menu NAME`, `back`, `quit`, or `run COMMAND` (the menu closes and the
+command runs). Quote words with spaces: `word "SWITCH OFF" run systemctl poweroff`.
+
+## Corners
+```
+corner
+  top-right  every 30  date +%H:%M
+```
+`top-left`, `top-right`, `bottom-left`, `bottom-right`: a command's first line, shown in that corner of the menu.
+
+## Examples
+A whole page for a script of yours:
+```
+tab MINE
+  page Backups
+    about   My backup script.
+    show    Last backup
+      read   cat ~/.last-backup
+    action  Back up now
+      run    ~/scripts/backup.sh
+      help   Copies ~/notes to the USB drive called BACKUP.
+    choice  Keep
+      read   cat ~/.backups-keep 2>/dev/null || echo 7
+      set    echo {value} > ~/.backups-keep
+      choices 3 7 14 30
+```
+A row that opens another page: `link Battery settings` + `to WEAVE / Battery`.
+
+## Splitting it up
+`include ~/.config/shadow/lantern.d/*.conf` reads every file there, in name order, as if written in place. A tab
+can live in its own file and be shared like a mod.

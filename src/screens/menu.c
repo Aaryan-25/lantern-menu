@@ -1,0 +1,125 @@
+/* screens/menu.c: the menu. Big words on the left (from `menu` in lantern.conf), the moon on the right.
+ * With sand, the words are made of grains (menu_homes); with no sand, they're painted sharp (menu_picture).
+ * What a word does is its action in lantern.conf:
+ *   panel [TAB [/ PAGE]]   open FATE          info [DIR]   open the guide reader
+ *   menu NAME              another menu       back         the main menu
+ *   run COMMAND            run it and close   anything else: run it as a command and close */
+#include "state.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void menu_layout(float *y0, float *step) { if (S.nitems <= 5) { *y0 = 0.30f; *step = 0.11f; } else { *y0 = 0.22f; *step = 0.085f; } }
+float menu_px(void) { float y0, st; menu_layout(&y0, &st); return S.H * st * 0.6f * S.font_scale; }
+
+/* where each grain goes so the words (the chosen one brighter) and the diamond appear in sand */
+static void menu_homes(float *out) {
+    int w = S.W / 2, h = S.H / 2;
+    float y0, step; menu_layout(&y0, &step);
+    int n = !strcmp(S.anim, "high") ? N_WORDS : N_WORDS / 2;
+    int mark = S.diamond ? n / 14 : 0;
+    float *img = malloc(sizeof *img * w * h);
+    float mass[64]; int count = S.nitems < 64 ? S.nitems : 64; double tot = 0;
+    float **imgs = calloc(count + 1, sizeof *imgs);
+    for (int i = 0; i < count; i++) {
+        imgs[i] = calloc((size_t) w * h, sizeof *img);
+        draw_text(NULL, imgs[i], w, h, w * 0.09f, h * (y0 + i * step) + menu_px() / 4, S.items[i].word, (RGB){ 0 }, menu_px() / 2, 'l', 1);
+        double m = 0; for (int p = 0; p < w * h; p++) m += imgs[i][p]; mass[i] = (float) m + 1e-6f; tot += mass[i];
+    }
+    int k = 0;
+    for (int i = 0; i < count; i++) {
+        int c = (int) (mass[i] / tot * (n - mark));
+        homes(imgs[i], w, h, c, &out[k * 3]);
+        float glow = i == S.sel ? 1.0f : 0.55f;
+        for (int j = 0; j < c; j++) out[(k + j) * 3 + 2] *= glow;
+        k += c;
+    }
+    if (mark && count) {
+        memset(img, 0, sizeof *img * w * h);
+        float cy = h * (y0 + S.sel * step) + menu_px() / 4, r = menu_px() / 2 * 0.22f;
+        diamond(NULL, img, w, h, w * 0.09f - menu_px() / 2 * 0.95f, cy, r, (RGB){ 0 });
+        homes(img, w, h, mark, &out[k * 3]); k += mark;
+    }
+    for (; k < N_WORDS; k++) { int src = k > 0 ? rand() % k : 0; out[k * 3] = k > 0 ? out[src * 3] : 0.5f; out[k * 3 + 1] = k > 0 ? out[src * 3 + 1] : 0.5f; out[k * 3 + 2] = 0; }
+    for (int i = 0; i < count; i++) free(imgs[i]);
+    free(imgs); free(img);
+}
+
+/* send the sand to the menu: from scattered (gather) or from wherever it is now */
+void menu_load_sand(double length, float slow, bool gather) {
+    if (!S.sandy) { S.dirty = true; return; }
+    float *to = malloc(sizeof *to * (N_WORDS + N_PIC) * 3), *from = malloc(sizeof *from * (N_WORDS + N_PIC) * 3);
+    menu_homes(to); memcpy(&to[N_WORDS * 3], S.scene, sizeof *to * N_PIC * 3);
+    if (gather) scattered(from, N_WORDS + N_PIC, 1.0f);
+    else memcpy(from, S.grains_cur, sizeof *from * (N_WORDS + N_PIC) * 3);
+    load_grains(from, to, length, slow, 0);
+    free(to); free(from);
+    S.sand_goal = 1;
+}
+
+static Word items[64];
+void show_menu(const char *name, bool gather, int sel) {
+    S.mode = M_MENU;
+    Menu *m = conf_menu(S.conf, name); if (!m) m = conf_menu(S.conf, "main");
+    S.nitems = 0;
+    if (m) {
+        snprintf(S.menu_name, sizeof S.menu_name, "%s", m->name);
+        for (int i = 0; i < m->nwords && S.nitems < 64; i++) {
+            if (!strncmp(m->words[i].action, "continue", 8)) continue;   /* CONTINUE needs the Lantern desktop */
+            items[S.nitems++] = m->words[i];
+        }
+    } else snprintf(S.menu_name, sizeof S.menu_name, "main");
+    if (!S.nitems) { snprintf(items[0].word, 48, "FATE"); snprintf(items[0].action, 512, "panel"); S.nitems = 1; }   /* a file with no menu still opens */
+    S.items = items;
+    S.sel = sel < S.nitems ? sel : 0;
+    S.erase_goal = 0; S.idle = false;
+    S.crisp_goal = S.sandy ? 0 : 1;
+    menu_load_sand(gather ? 2.6 : S.trans_len * 2, 1.0f, gather);
+    S.dirty = true;
+}
+
+/* the words scatter, then THEN happens: "run COMMAND" or "quit" (main.c's tick does it) */
+void leave(const char *then) {
+    if (S.sandy) {
+        float *to = malloc(sizeof *to * (N_WORDS + N_PIC) * 3);
+        scattered(to, N_WORDS + N_PIC, 2.2f);
+        load_grains(S.grains_cur, to, 0.35, 1.0f, 0);
+        free(to);
+    }
+    S.crisp_goal = 0;
+    free(S.after); S.after = strdup(then ? then : "quit");
+    S.leaving = true;
+}
+
+void menu_choose(void) {
+    if (!S.nitems) return;
+    Word *w = &S.items[S.sel];
+    S.pulse_t0 = now(); sound("choose");
+    const char *a = w->action;
+    if (!strncmp(a, "panel", 5)) open_panel(a[5] ? a + 6 : NULL);
+    else if (!strncmp(a, "info", 4)) open_info(a[4] ? a + 5 : NULL);
+    else if (!strncmp(a, "menu ", 5)) show_menu(a + 5, false, 0);
+    else if (!strcmp(a, "back")) show_menu("main", false, 0);
+    else if (!strcmp(a, "quit")) leave("quit");
+    else { char m[600]; snprintf(m, sizeof m, "run %s", !strncmp(a, "run ", 4) ? a + 4 : a); leave(m); }
+}
+
+/* the sharp layer of the menu: the corners always; the words too when there's no sand (ultra-light) */
+unsigned char *menu_picture(void) {
+    drawn_reset();
+    if (S.sandy) for (int i = 0; i < S.nitems; i++) drawn_add(S.items[i].word, S.W * 0.09f, S.H * 0.3f + i * 40);
+    memset(S.crisp, 0, (size_t) S.W * S.H * 4);
+    float y0, step; menu_layout(&y0, &step);
+    if (!S.sandy) for (int i = 0; i < S.nitems; i++) {
+        bool on = i == S.sel; float y = S.H * (y0 + i * step) + menu_px() / 2;
+        draw_text(S.crisp, NULL, S.W, S.H, S.W * 0.09f, y, S.items[i].word, on ? S.t_pale : S.t_mist, menu_px(), 'l', 1);
+        if (on && S.diamond) diamond(S.crisp, NULL, S.W, S.H, S.W * 0.09f - menu_px() * 0.95f, y, menu_px() * 0.22f, S.t_pale);
+    }
+    float fs = fmaxf(12, S.H / 60.0f);
+    for (int c = 0; c < 4; c++) if (S.corner_text[c][0]) {
+        float x = (c & 1) ? S.W * 0.97f : S.W * 0.03f, y = (c & 2) ? S.H * 0.95f : S.H * 0.05f;
+        draw_text(S.crisp, NULL, S.W, S.H, x, y, S.corner_text[c], S.t_mist, fs, (c & 1) ? 'r' : 'l', 1);
+    }
+    return S.crisp;
+}

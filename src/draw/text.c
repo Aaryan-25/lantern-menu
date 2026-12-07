@@ -1,0 +1,128 @@
+/* draw/text.c: letters. Loads the fonts and draws words into a picture in memory (on the CPU),
+ * so every way of showing the screen (sand or plain) uses the same letters. */
+#include "state.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"
+
+static unsigned char *slurp(const char *p, size_t *n) {
+    FILE *f = fopen(p, "rb"); if (!f) return NULL;
+    fseek(f, 0, SEEK_END); long l = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *d = malloc(l); if (fread(d, 1, l, f) != (size_t) l) { free(d); d = NULL; }
+    fclose(f); if (n) *n = l; return d;
+}
+
+static bool load_font(stbtt_fontinfo *fi, unsigned char **data, const char *const *paths) {
+    for (int i = 0; paths[i]; i++) {
+        if (!*paths[i]) continue;
+        unsigned char *d = slurp(paths[i], NULL);
+        if (d && stbtt_InitFont(fi, d, stbtt_GetFontOffsetForIndex(d, 0))) { free(*data); *data = d; return true; }
+        free(d);
+    }
+    return false;
+}
+
+/* the main font: the look's `font` line, $LANTERN_FONT, fonts/lantern.ttf next to the program, then common ones */
+void fonts(void) {
+    const char *want = L("font"), *env = getenv("LANTERN_FONT");
+    char mine[600]; snprintf(mine, sizeof mine, "%sfonts/lantern.ttf", base_dir());
+    const char *main_paths[] = { strcmp(want, "default") ? want : "", env ? env : "", mine,
+        "/usr/local/share/lantern-menu/fonts/lantern.ttf", "/usr/local/share/golem/GrenzeGotisch-Black.ttf",
+        "/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", NULL };
+    const char *fb_paths[] = { "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", NULL };
+    S.has_font = load_font(&S.font, &S.font_data, main_paths);
+    S.has_fallback = load_font(&S.fallback, &S.fallback_data, fb_paths);
+    if (!S.has_font && S.has_fallback) { S.font = S.fallback; S.has_font = true; }
+}
+
+static int utf8(const char **s) {
+    const unsigned char *p = (const unsigned char *) *s; int c = *p, n = 0;
+    if (c < 0x80) n = 0; else if ((c & 0xE0) == 0xC0) { c &= 0x1F; n = 1; } else if ((c & 0xF0) == 0xE0) { c &= 0x0F; n = 2; } else { c &= 0x07; n = 3; }
+    p++;
+    while (n-- > 0 && (*p & 0xC0) == 0x80) c = (c << 6) | (*p++ & 0x3F);
+    *s = (const char *) p;
+    return c;
+}
+
+static stbtt_fontinfo *font_for(int cp) {
+    if (S.has_font && stbtt_FindGlyphIndex(&S.font, cp)) return &S.font;
+    if (S.has_fallback && stbtt_FindGlyphIndex(&S.fallback, cp)) return &S.fallback;
+    return S.has_font ? &S.font : NULL;
+}
+
+float text_width(const char *s, float px) {
+    float w = 0; int prev = 0; stbtt_fontinfo *pf = NULL;
+    while (*s) {
+        int cp = utf8(&s); stbtt_fontinfo *f = font_for(cp); if (!f) continue;
+        float sc = stbtt_ScaleForPixelHeight(f, px);
+        int adv, lsb; stbtt_GetCodepointHMetrics(f, cp, &adv, &lsb);
+        if (prev && pf == f) w += sc * stbtt_GetCodepointKernAdvance(f, prev, cp);
+        w += sc * adv; prev = cp; pf = f;
+    }
+    return w;
+}
+
+/* what the last picture said, for tests */
+static char drawn_now[32768], drawn_last[32768];
+void drawn_reset(void) { memcpy(drawn_last, drawn_now, sizeof drawn_now); drawn_now[0] = 0; }
+void drawn_add(const char *s, float x, float y) {
+    size_t n = strlen(drawn_now);
+    if (n < sizeof drawn_now - 300) snprintf(drawn_now + n, sizeof drawn_now - n, "%d,%d %s\n", (int) x, (int) y, s);
+}
+const char *drawn_text(void) { return drawn_now[0] ? drawn_now : drawn_last; }
+
+/* draw text into an RGBA (or one-channel gray when gray != NULL) picture. anchor: 'l' left, 'r' right, 'c' centre;
+   y is the middle of the line. returns the right edge. */
+float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y, const char *s, RGB col,
+                float px, char anchor, float glow) {
+    float w = text_width(s, px);
+    if (anchor == 'r') x -= w; else if (anchor == 'c') x -= w / 2;
+    drawn_add(s, gray ? x * 2 : x, gray ? y * 2 : y);
+    int prev = 0; stbtt_fontinfo *pf = NULL;
+    while (*s) {
+        int cp = utf8(&s); stbtt_fontinfo *f = font_for(cp); if (!f) continue;
+        float sc = stbtt_ScaleForPixelHeight(f, px);
+        int asc, desc, gap; stbtt_GetFontVMetrics(f, &asc, &desc, &gap);
+        float base = y + (asc + desc) * sc / 2;           /* middle of the letters on y */
+        if (prev && pf == f) x += sc * stbtt_GetCodepointKernAdvance(f, prev, cp);
+        int adv, lsb; stbtt_GetCodepointHMetrics(f, cp, &adv, &lsb);
+        int gw, gh, xo, yo;
+        unsigned char *bm = stbtt_GetCodepointBitmap(f, sc, sc, cp, &gw, &gh, &xo, &yo);
+        int ox = (int) lroundf(x) + xo, oy = (int) lroundf(base) + yo;
+        for (int j = 0; j < gh; j++) {
+            int yy = oy + j; if (yy < 0 || yy >= H) continue;
+            for (int i = 0; i < gw; i++) {
+                int xx = ox + i; if (xx < 0 || xx >= W) continue;
+                float a = bm[j * gw + i] / 255.0f; if (a <= 0) continue;
+                if (gray) { float *g = &gray[yy * W + xx]; float v = a * glow; if (v > *g) *g = v; }
+                else {
+                    unsigned char *d = &rgba[(yy * W + xx) * 4];
+                    float da = d[3] / 255.0f, oa = a + da * (1 - a);
+                    if (oa > 0) {
+                        d[0] = (unsigned char) ((col.r * a + d[0] * da * (1 - a)) / oa);
+                        d[1] = (unsigned char) ((col.g * a + d[1] * da * (1 - a)) / oa);
+                        d[2] = (unsigned char) ((col.b * a + d[2] * da * (1 - a)) / oa);
+                    }
+                    d[3] = (unsigned char) (oa * 255);
+                }
+            }
+        }
+        stbtt_FreeBitmap(bm, NULL);
+        x += sc * adv; prev = cp; pf = f;
+    }
+    return x;
+}
+
+/* a filled box on the sharp picture (underlines, the chosen row's band, slider bars) */
+void rect(int x0, int y0, int x1, int y1, RGB c) {
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < S.H; y++)
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < S.W; x++) {
+            unsigned char *d = &S.crisp[(y * S.W + x) * 4]; d[0] = c.r; d[1] = c.g; d[2] = c.b; d[3] = 255;
+        }
+}

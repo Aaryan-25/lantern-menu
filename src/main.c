@@ -1,0 +1,247 @@
+/* main.c: lantern-menu starts here.
+ *   main()    the command line, opening the window, then the loop: keys → tick → render, about 60 times a second
+ *   tick()    update: finished commands, lantern.conf changed?, live rows, fades, the cursor
+ *   render()  the open screen paints its picture (screens/), the sand shows it (draw/sand.c)
+ *
+ *   lantern-menu                       the menu
+ *   lantern-menu fate [TAB [/ PAGE]]   straight into FATE        lantern-menu info    the guides
+ *   lantern-menu slumber               the SLUMBER menu          lantern-menu alert TEXT
+ *   lantern-menu --check               every mistake in lantern.conf
+ *   lantern-menu --get ROW | --set ROW VALUE | --look KEY [VALUE]
+ */
+#include "state.h"
+#include <math.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <unistd.h>
+
+State S;
+
+/* ------------------------------------------------------------------ small helpers everyone uses */
+double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+float frand(void) { return (float) rand() / (float) RAND_MAX; }
+RGB hexrgb(const char *h) {
+    unsigned r = 0, g = 0, b = 0;
+    if (h && h[0] == '#') sscanf(h + 1, "%2x%2x%2x", &r, &g, &b);
+    return (RGB){ r, g, b };
+}
+const char *L(const char *k) { return conf_look(S.conf, k); }
+const char *base_dir(void) { const char *b = SDL_GetBasePath(); return b ? b : "./"; }
+
+/* ------------------------------------------------------------------ what to open */
+void command(const char *cmd) {
+    if (!strcmp(cmd, "show") || !strcmp(cmd, "menu")) show_menu("main", !strcmp(L("waking"), "gather"), 0);
+    else if (!strcasecmp(cmd, "slumber")) show_menu("SLUMBER", false, 0);
+    else if (!strncmp(cmd, "fate", 4) || !strncmp(cmd, "panel", 5)) { const char *t = strchr(cmd, ' '); open_panel(t ? t + 1 : NULL); }
+    else if (!strncmp(cmd, "info", 4)) open_info(cmd[4] ? cmd + 5 : NULL);
+    else if (!strncmp(cmd, "alert", 5)) { free(S.alert); S.alert = strdup(cmd[5] ? cmd + 6 : "Red alert"); S.alert_presses = 0; S.dirty = true; }
+    else if (!strcmp(cmd, "reload")) { load(); apply_look(); S.dirty = true; }
+    else if (!strcmp(cmd, "hide") || !strcmp(cmd, "quit")) leave("quit");
+}
+
+/* ------------------------------------------------------------------ each frame: update */
+static void tick(void) {
+    double t = now();
+    /* commands that finished */
+    Ev *q = take_events();
+    while (q) {
+        Ev *n = q->next;
+        if (q->kind == E_ROWS) got_rows(q->idx, q->ok, q->out);
+        else if (q->kind == E_CORNER) { if (q->ok) { char one[128] = ""; sscanf(q->out, "%127[^\n]", one); snprintf(S.corner_text[q->idx], 128, "%s", one); } S.dirty = true; }
+        else { Row *r = row_by_idx(q->idx); if (r) { if (q->kind == E_VALUE) got_value(r, q->ok, q->out); else applied(r, q->ok, q->out); } }
+        free(q->out); free(q); q = n;
+    }
+    /* lantern.conf saved: read it again and redraw */
+    static double last_check;
+    if (t - last_check > 0.5) {
+        last_check = t;
+        if (changed()) {
+            char old[48][128]; memcpy(old, S.conf->look, sizeof old);
+            load();
+            if (S.tab >= S.ntabs) S.tab = 0;
+            if (memcmp(old, S.conf->look, sizeof old)) { apply_look(); if (S.mode == M_MENU) show_menu(S.menu_name, false, S.sel); }
+            if (S.mode == M_PANEL) page_change(false);
+            snprintf(S.footer, sizeof S.footer, "lantern.conf changed: Lantern redrew itself");
+        }
+    }
+    /* rows and pages that read themselves again every so often; the corners */
+    static double live_next;
+    if (S.mode == M_PANEL && cur_page() && cur_page()->rows_cmd && cur_page()->every > 0 && t > live_next) { live_next = t + cur_page()->every; load_live_page(cur_page()); }
+    if (S.mode == M_PANEL) { Page *p = cur_page(); for (int i = 0; p && i < p->nrows; i++) { Live *lv = live(&p->rows[i]); if (p->rows[i].every > 0 && lv->next_read > 0 && t >= lv->next_read && !lv->reading) read_row(&p->rows[i]); } }
+    for (int c = 0; c < S.conf->ncorners && c < 8; c++) {
+        Corner *cn = &S.conf->corners[c];
+        if (t >= S.corner_next[cn->corner]) { S.corner_next[cn->corner] = t + (cn->every > 0 ? cn->every : 3600); job(E_CORNER, cn->corner, cn->cmd, false, 8, NULL); }
+    }
+    /* tests: what the last picture said */
+    if (access("/tmp/lantern-menu-dump-now", F_OK) == 0) {
+        unlink("/tmp/lantern-menu-dump-now");
+        FILE *f = fopen("/tmp/lantern-menu-drawn.txt", "w");
+        if (f) { fputs(drawn_text(), f); fclose(f); }
+    }
+    /* a red alert from a file */
+    const char *af = getenv("LANTERN_ALERT_FILE");
+    static double alert_check;
+    if (af && *af && !S.alert && t > alert_check) {
+        alert_check = t + 1;
+        FILE *f = fopen(af, "r");
+        if (f) { char a[300] = ""; if (fgets(a, sizeof a, f)) a[strcspn(a, "\n")] = 0; fclose(f);
+                 if (*a) { S.alert = strdup(a); S.alert_presses = 0; S.dirty = true; } }
+    }
+    /* idle: the words blow away */
+    const char *idle = L("idle");
+    if (strcmp(idle, "never") && !S.idle && S.mode == M_MENU && t - S.last_key > atoi(idle) * 60) { S.erase_goal = 1; S.idle = true; }
+    /* leaving: once the words have scattered, run what was chosen, then close */
+    double fly = fmin(1, (t - S.fly_t0) / S.fly_len);
+    if (S.leaving && (fly >= 1 || !S.sandy)) {
+        S.leaving = false;
+        if (!strncmp(S.after, "run ", 4)) launch(S.after + 4);
+        S.quit = true;
+    }
+    /* fades between the sand and the sharp picture */
+    S.erase += (S.erase_goal - S.erase) * (S.erase_goal > 0 ? 0.012f : 0.05f);
+    if (!(S.mode == M_PANEL && S.trans && t < S.crisp_wait)) {
+        S.crisp_alpha += (S.crisp_goal - S.crisp_alpha) * 0.25f;
+        S.sand_alpha += (S.sand_goal - S.sand_alpha) * 0.25f;
+    }
+    if (S.alert) S.crisp_alpha = 1;
+    if (S.mode == M_MENU) S.sand_alpha += (1 - S.sand_alpha) * 0.25f;
+    if (S.mode == M_READ) { S.crisp_alpha += (1 - S.crisp_alpha) * 0.25f; S.sand_alpha *= 0.75f; }
+    cursor_follow();
+}
+
+/* ------------------------------------------------------------------ each frame: draw */
+static void render(void) {
+    if (S.dirty) {
+        unsigned char *img = S.alert ? alert_picture() : S.mode == M_PANEL ? panel_picture() : S.mode == M_READ ? read_picture() : menu_picture();
+        sand_upload(img);
+        S.dirty = false;
+    }
+    sand_render();
+}
+
+/* ------------------------------------------------------------------ the command line */
+static Row *find_row(Conf *c, const char *name) {           /* NAME, or TAB / PAGE / NAME */
+    char want[3][96] = { "", "", "" }; int n = 0;
+    char tmp[300]; snprintf(tmp, sizeof tmp, "%s", name);
+    for (char *t = strtok(tmp, "/"); t && n < 3; t = strtok(NULL, "/")) { while (*t == ' ') t++; char *e = t + strlen(t); while (e > t && e[-1] == ' ') *--e = 0; snprintf(want[n++], 96, "%s", t); }
+    for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) for (int i = 0; i < c->tabs[t].pages[p].nrows; i++) {
+        Row *r = &c->tabs[t].pages[p].rows[i];
+        const char *path[3] = { c->tabs[t].name, c->tabs[t].pages[p].name, r->label };
+        bool ok = true; for (int k = 0; k < n; k++) if (strcasecmp(path[3 - n + k], want[k])) ok = false;
+        if (ok) return r;
+    }
+    return NULL;
+}
+
+static int command_line(int argc, char **argv) {             /* returns -1 to go on and open the window */
+    if (argc > 1 && (!strcmp(argv[1], "--check") || !strcmp(argv[1], "check"))) {
+        Conf *c = conf_load(conf_path()); int pages = 0, rows = 0;
+        for (int t = 0; t < c->ntabs; t++) { pages += c->tabs[t].npages; for (int p = 0; p < c->tabs[t].npages; p++) rows += c->tabs[t].pages[p].nrows; }
+        printf("%d tabs, %d pages, %d rows, %d menus, from %d file(s)\n", c->ntabs, pages, rows, c->nmenus, c->nfiles);
+        for (int i = 0; i < c->nerrors; i++) printf("  ✗ %s\n", c->errors[i]);
+        if (!c->nerrors) printf("  ✓ no mistakes\n");
+        return c->nerrors ? 1 : 0;
+    }
+    if (argc > 2 && (!strcmp(argv[1], "--get") || !strcmp(argv[1], "--set"))) {
+        Conf *c = conf_load(conf_path()); Row *r = find_row(c, argv[2]);
+        if (!r) { fprintf(stderr, "no row called %s\n", argv[2]); return 1; }
+        char *out = NULL; bool ok;
+        if (!strcmp(argv[1], "--get")) ok = r->read ? run_cmd(r->read, r->admin, 8, NULL, &out) : (out = strdup("this row has no read command"), false);
+        else { if (argc < 4 && r->kind != K_ACTION) { fprintf(stderr, "--set ROW VALUE\n"); return 2; }
+               char *cmd = r->kind == K_ACTION ? strdup(r->run) : fill(r->set, argv[3], r->secret);
+               ok = run_cmd(cmd, r->admin, 60, argc > 3 ? argv[3] : "", &out); free(cmd); }
+        printf("%s\n", out ? out : ""); return ok ? 0 : 1;
+    }
+    if (argc > 2 && !strcmp(argv[1], "--look")) {            /* one look setting: print it, or change it (a running menu redraws) */
+        Conf *c = conf_load(conf_path());
+        if (look_index(argv[2]) < 0) { fprintf(stderr, "no look setting called %s\n", argv[2]); return 1; }
+        if (argc < 4) { const char *v = conf_look(c, argv[2]); printf("%s\n", v ? v : ""); return 0; }
+        char why[256] = "";
+        if (conf_check_look(argv[2], argv[3], why, sizeof why) != 0) { fprintf(stderr, "%s\n", why); return 1; }
+        if (conf_write_look(conf_path(), argv[2], argv[3]) != 0) { fprintf(stderr, "couldn't write %s\n", conf_path()); return 1; }
+        printf("%s = %s\n", argv[2], argv[3]); return 0;
+    }
+    if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) {
+        puts("lantern-menu: a sand menu and the FATE settings panel, all from lantern.conf.\n"
+             "  lantern-menu                      the menu\n"
+             "  lantern-menu fate [TAB [/ PAGE]]  straight into FATE\n"
+             "  lantern-menu slumber | info | alert TEXT\n"
+             "  lantern-menu --check              every mistake in lantern.conf\n"
+             "  lantern-menu --get ROW | --set ROW VALUE | --look KEY [VALUE]\n"
+             "lantern.conf: $LANTERN_CONF, or ~/.config/shadow/lantern.conf (made from the starter file the first time)");
+        return 0;
+    }
+    return -1;
+}
+
+/* ------------------------------------------------------------------ start, then the loop */
+int main(int argc, char **argv) {
+    signal(SIGPIPE, SIG_IGN);
+    int done = command_line(argc, argv);
+    if (done >= 0) return done;
+    char start[1024] = "";                                    /* lantern-menu fate WEAVE / Sound: what to open first */
+    for (int i = 1; i < argc; i++) { if (i > 1) strcat(start, " "); strncat(start, argv[i], sizeof start - strlen(start) - 2); }
+
+    srand((unsigned) time(NULL));
+    pthread_mutex_init(&S.lock, NULL);
+    load();
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return 1; }
+    SDL_SetHint(SDL_HINT_APP_ID, "lantern-menu");
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    S.W = dm && dm->w > 0 ? dm->w : 1280; S.H = dm && dm->h > 0 ? dm->h : 800;
+    if (getenv("LANTERN_SIZE")) sscanf(getenv("LANTERN_SIZE"), "%dx%d", &S.W, &S.H);
+    S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
+    if (!S.win) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return 1; }
+    S.gl = SDL_GL_CreateContext(S.win);
+    if (!S.gl) { fprintf(stderr, "lantern-menu: no OpenGL 3.3: %s\n", SDL_GetError()); return 1; }
+    SDL_GL_SetSwapInterval(1);
+    SDL_StartTextInput(S.win);
+    S.crisp = calloc((size_t) S.W * S.H, 4);
+    sand_init();
+    S.t0 = now(); S.fly_len = 1; S.pulse_t0 = -99; S.last_key = now();
+    S.lamp[0] = 0.1f; S.lamp[1] = 0.4f;
+    apply_look();
+    S.shown = true;
+    show_menu("main", !strcmp(L("waking"), "gather"), 0);
+    if (*start) command(start);
+
+    const char *shot = getenv("LANTERN_SHOT");                /* tests: draw for a while, save a picture, quit */
+    double shot_at = shot ? now() + atof(getenv("LANTERN_SHOT_AFTER") ? getenv("LANTERN_SHOT_AFTER") : "4") : 0;
+    while (!S.quit) {
+        double t0 = now();
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_QUIT) S.quit = true;
+            else if (e.type == SDL_EVENT_KEY_DOWN) {
+                Page *p = cur_page();
+                bool typing = (S.mode == M_PANEL && S.focus_rows && p && p->nrows && live(&p->rows[S.row])->buf) || (S.mode == M_READ && S.typing_query);
+                if (!typing || e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER || e.key.key == SDLK_ESCAPE || e.key.key == SDLK_BACKSPACE) key(e.key.key);
+            } else if (e.type == SDL_EVENT_TEXT_INPUT && S.mode == M_READ && S.typing_query) {
+                if (strlen(S.query) + strlen(e.text.text) < sizeof S.query - 1) { strcat(S.query, e.text.text); info_list(); info_load(); S.dirty = true; }
+            } else if (e.type == SDL_EVENT_TEXT_INPUT) {
+                Page *p = cur_page();
+                if (S.mode == M_PANEL && S.focus_rows && p && p->nrows) {
+                    Live *lv = live(&p->rows[S.row]);
+                    if (lv->buf && strlen(lv->buf) < 400) { char *n = malloc(strlen(lv->buf) + strlen(e.text.text) + 1); strcpy(n, lv->buf); strcat(n, e.text.text); free(lv->buf); lv->buf = n; S.dirty = true; }
+                }
+            }
+        }
+        tick();
+        render(); SDL_GL_SwapWindow(S.win);
+        if (shot && now() >= shot_at) {
+            render(); sand_shot(shot);
+            const char *next = getenv("LANTERN_SHOT_THEN");      /* e.g. "fate WEAVE / Sound" for a second picture */
+            if (next && *next) { command(next); setenv("LANTERN_SHOT_THEN", "", 1); char *s2 = malloc(strlen(shot) + 3); sprintf(s2, "%s.2", shot); shot = s2; shot_at = now() + 3; }
+            else S.quit = true;
+        }
+        double rest = 1.0 / S.fps - (now() - t0);
+        if (rest > 0) SDL_Delay((Uint32) (rest * 1000));
+    }
+    SDL_GL_DestroyContext(S.gl); SDL_DestroyWindow(S.win); SDL_Quit();
+    return 0;
+}

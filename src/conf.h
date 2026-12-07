@@ -1,0 +1,54 @@
+/* conf.h: lantern.conf, read into menus, corners, tabs, pages and rows (conf.c). The format: docs/lantern-conf.md. */
+#ifndef LANTERN_CONF_H
+#define LANTERN_CONF_H
+#include <stdbool.h>
+
+enum kind { K_ACTION, K_TOGGLE, K_SLIDER, K_CHOICE, K_TEXT, K_SHOW, K_LINK, K_ERROR };
+#define MAXCH 24
+
+typedef struct {
+    int kind;
+    char label[96], where[64];
+    char *read, *set, *run, *help, *to;
+    double lo, hi, step;
+    int nch; char choices[MAXCH][48]; int nmarks; char marks[MAXCH][48];
+    bool bars, admin, secret;
+    double every;
+    const char *look_key;                 /* MIMIC rows: the look setting they change */
+    int idx;                              /* this row's live state (lantern-menu) */
+    char action[128];                     /* a live page's row: what `do` gets as {action} */
+    char *value0;                         /* a live page's row: the value it printed */
+} Row;
+
+typedef struct { char name[64], about[256], where[64]; Row *rows; int nrows; char *rows_cmd, *do_cmd; double every; bool loaded; } Page;   /* rows_cmd: a live page (its rows come from a command) */
+typedef struct { char name[48], where[64]; Page *pages; int npages; bool builtin; } Tab;
+typedef struct { char word[48], action[512]; } Word;
+typedef struct { char name[48]; Word *words; int nwords; } Menu;
+typedef struct { int corner; double every; char cmd[512]; } Corner;   /* corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right */
+
+typedef struct { const char *key; const char *choices[12]; const char *label, *help; } LookDef;
+extern const LookDef LOOK[];
+extern const int NLOOK;
+
+typedef struct {
+    char look[48][128];                   /* by LOOK index */
+    Menu *menus; int nmenus;
+    Corner *corners; int ncorners;
+    Tab *tabs; int ntabs;
+    char errors[64][256]; int nerrors;
+    char files[16][512]; int nfiles;
+} Conf;
+
+const char *conf_path(void);
+Conf *conf_load(const char *path);
+void conf_free(Conf *c);
+int look_index(const char *key);
+const char *conf_look(Conf *c, const char *key);
+bool look_free(const char *key);
+int conf_check_look(const char *key, const char *value, char *why, int n);
+int conf_write_look(const char *path, const char *key, const char *value);
+Menu *conf_menu(Conf *c, const char *name);
+bool is_on(const char *s);
+bool number(const char *s, double *out);
+char *fill(const char *cmd, const char *value, bool secret);   /* malloc'd */
+#endif

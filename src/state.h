@@ -1,0 +1,184 @@
+/* state.h: what every part of lantern-menu shares.
+ *   1. the types (a colour, a row's live state)
+ *   2. S: the one place everything the program remembers lives
+ *   3. each file's functions, grouped by file, so you can see who offers what
+ * Every .c file includes this first. */
+#ifndef LANTERN_STATE_H
+#define LANTERN_STATE_H
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <SDL3/SDL.h>
+#define GL_GLEXT_PROTOTYPES 1
+#include <GL/gl.h>
+#include <GL/glext.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <time.h>
+#include "conf.h"
+#include "stb_truetype.h"
+
+/* how many grains of sand: the words, the picture on the right, the dust in the air */
+#define N_WORDS 16000
+#define N_PIC 12000
+#define N_DUST 4000
+#define N_ALL (N_WORDS + N_PIC + N_DUST)
+
+/* ------------------------------------------------------------------ 1. types */
+typedef struct { unsigned char r, g, b; } RGB;
+
+typedef struct {                       /* one row's state while the program runs */
+    char *value, *pick, *msg, *buf;    /* value in force, value picked, message under it, text being typed */
+    bool reading, touched, err, keep;
+    double next_read;
+} Live;
+
+enum { M_MENU, M_PANEL, M_READ };      /* which screen is open */
+enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS };   /* what a finished command was for */
+
+typedef struct ev { int kind; int idx; bool ok; char *out; struct ev *next; } Ev;
+
+/* ------------------------------------------------------------------ 2. everything the program remembers */
+typedef struct {
+    /* the window */
+    SDL_Window *win; SDL_GLContext gl;
+    int W, H;
+    bool shown, quit;
+    /* lantern.conf */
+    Conf *conf; char path[512];
+    time_t mtimes[16];
+    Tab *tabs; int ntabs;              /* the file's tabs, MIMIC and MISTAKES */
+    Tab mimic, mistakes;
+    Live *lives; int nlives;
+    /* the look (look.c) */
+    bool ink, sandy; char anim[16];
+    RGB t_void, t_shade, t_mist, t_text, t_pale, red;
+    float drift, trans_len, lamp_size, lamp_glow, lamp_speed, shine, night[3];
+    bool trans, lamp_on, ring, diamond, night_on;
+    int n_dust, fps;
+    float font_scale;
+    /* fonts (text.c) */
+    stbtt_fontinfo font, fallback; bool has_font, has_fallback;
+    unsigned char *font_data, *fallback_data;
+    /* the sharp picture each screen paints (screens/) */
+    unsigned char *crisp;              /* W*H*4 RGBA */
+    bool dirty;                        /* the picture must be painted again */
+    /* the sand (sand.c) */
+    GLuint prog, lamp_prog, quad_prog, tint_prog, vao, vbo, empty_vao, crisp_tex;
+    float *grains_cur;                 /* where the word and picture grains are going: (N_WORDS+N_PIC)*3 */
+    float seeds[N_ALL], dust[N_DUST * 3];
+    float *scene;                      /* the picture's grains */
+    float *panel_homes;
+    double t0, fly_t0, fly_len, slow, crisp_wait;
+    float sand_alpha, sand_goal, crisp_alpha, crisp_goal, erase, erase_goal;
+    /* the cursor (cursor.c) */
+    float lamp[2], lamp_goal[2], lamp_row[2];
+    double pulse_t0;
+    /* leaving: the words scatter, then AFTER happens (run a command, or quit) */
+    bool idle, leaving; char *after;
+    double last_key;
+    /* where we are */
+    int mode;
+    char menu_name[48];
+    Word *items; int nitems; int sel;
+    int tab, page, row; bool focus_rows;
+    char footer[256];
+    char *alert; int alert_presses;
+    char corner_text[4][128];
+    double corner_next[4];
+    /* INFO: the reader */
+    char info_dir[512]; char shelves[8][48]; int nshelves, shelf;
+    char guides[256][256]; char gtitle[256][96]; int nguides, guide, scroll; bool reading_text;
+    char query[96]; bool typing_query;
+    char **lines; int nlines;
+    /* finished commands arrive from threads */
+    pthread_mutex_t lock;
+} State;
+extern State S;
+
+/* ------------------------------------------------------------------ 3. who offers what */
+/* main.c */
+double now(void);
+float frand(void);
+RGB hexrgb(const char *h);
+const char *L(const char *key);              /* a look setting's value */
+const char *base_dir(void);                  /* the folder lantern-menu sits in, ending in / */
+void command(const char *cmd);               /* show | slumber | fate [TAB [/ PAGE]] | info | alert TEXT | reload | hide */
+
+/* commands.c */
+bool run_cmd(const char *cmd, bool admin, int timeout, const char *value, char **out);
+void job(int kind, int idx, const char *cmd, bool admin, int timeout, const char *value);   /* in a thread */
+void launch(const char *cmd);                /* start it and forget it */
+Ev *take_events(void);                       /* the commands that finished since last time */
+
+/* sound.c */
+void sound(const char *kind);                /* "move" or "choose" */
+
+/* look.c */
+void apply_look(void);
+
+/* keys.c */
+void key(SDL_Keycode k);
+
+/* draw/text.c */
+void fonts(void);
+float text_width(const char *s, float px);
+float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y, const char *s, RGB col,
+                float px, char anchor, float glow);
+void rect(int x0, int y0, int x1, int y1, RGB c);
+void drawn_reset(void);
+void drawn_add(const char *s, float x, float y);
+const char *drawn_text(void);                /* what the last picture said (tests) */
+
+/* draw/cursor.c */
+void diamond(unsigned char *rgba, float *gray, int W, int H, float cx, float cy, float r, RGB c);
+void cursor_follow(void);                    /* glide the lamp towards the chosen thing */
+
+/* draw/sand.c */
+bool sand_init(void);
+void sand_upload(const unsigned char *picture);
+void sand_render(void);
+void sand_shot(const char *path);            /* save the screen as a .ppm (tests) */
+void homes(const float *img, int w, int h, int n, float *out);
+void scattered(float *out, int n, float wide);
+void make_scene(void);
+void load_grains(const float *from, const float *to, double length, float slow, float layer0);
+
+/* screens/menu.c */
+void menu_layout(float *y0, float *step);
+float menu_px(void);
+void menu_load_sand(double length, float slow, bool gather);
+void show_menu(const char *name, bool gather, int sel);
+void menu_choose(void);
+void leave(const char *then);
+unsigned char *menu_picture(void);
+
+/* screens/panel.c */
+void load(void);                             /* read lantern.conf and build the tabs */
+bool changed(void);                          /* has lantern.conf changed on disk? */
+Tab *cur_tab(void);
+Page *cur_page(void);
+Live *live(Row *r);
+Row *row_by_idx(int idx);
+void setstr(char **p, const char *v);
+void read_row(Row *r);
+void load_live_page(Page *p);
+void got_rows(int code, bool ok, char *out);
+void got_value(Row *r, bool ok, char *out);
+void applied(Row *r, bool ok, char *out);
+void apply_row(Row *r);
+void page_change(bool first);
+void open_panel(const char *target);
+unsigned char *panel_picture(void);
+
+/* screens/info.c */
+void open_info(const char *dir);
+void info_list(void);
+void info_load(void);
+void read_key(SDL_Keycode k, bool back);
+unsigned char *read_picture(void);
+
+/* screens/alert.c */
+unsigned char *alert_picture(void);
+#endif

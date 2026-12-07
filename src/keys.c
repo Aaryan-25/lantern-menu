@@ -1,0 +1,106 @@
+/* keys.c: the only place that decides what a key does. One part per screen:
+ *   red alert   Enter or Space three times clears it
+ *   menu        up/down (or W S, K J, Tab) move, Enter/Space/right choose, the back key goes back or quits
+ *   INFO        handed to read_key (screens/info.c)
+ *   FATE        Q E tabs, up/down move, right/Enter open a page, left/right pick, Enter apply, back key back
+ * The back key is the look's `back_key` (Escape unless changed). */
+#include "state.h"
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+static bool is_key(SDL_Keycode k, const char *name) {
+    if (!strcasecmp(name, "Escape")) return k == SDLK_ESCAPE;
+    if (!strcasecmp(name, "BackSpace")) return k == SDLK_BACKSPACE;
+    if (!strcasecmp(name, "Delete")) return k == SDLK_DELETE;
+    if (!strcasecmp(name, "grave")) return k == SDLK_GRAVE;
+    if (strlen(name) == 1) return k == (SDL_Keycode) tolower((unsigned char) name[0]);
+    return k == SDL_GetKeyFromName(name);
+}
+
+static void alert_key(SDL_Keycode k) {
+    if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+        if (++S.alert_presses >= 3) {
+            free(S.alert); S.alert = NULL;
+            const char *clear = getenv("LANTERN_ALERT_CLEAR");     /* a command that clears the alert's cause */
+            if (clear && *clear) launch(clear);
+        }
+    }
+    S.dirty = true;
+}
+
+static void menu_key(SDL_Keycode k, bool back) {
+    if (k == SDLK_UP || k == SDLK_W || k == SDLK_K) { if (S.nitems) { S.sel = (S.sel - 1 + S.nitems) % S.nitems; menu_load_sand(0.45, 0.25f, false); sound("move"); } }
+    else if (k == SDLK_DOWN || k == SDLK_S || k == SDLK_J || k == SDLK_TAB) { if (S.nitems) { S.sel = (S.sel + 1) % S.nitems; menu_load_sand(0.45, 0.25f, false); sound("move"); } }
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE || k == SDLK_RIGHT) menu_choose();
+    else if (back) {
+        if (strcasecmp(S.menu_name, "main")) show_menu("main", false, 0);   /* from SLUMBER (or any menu) to the main one */
+        else leave("quit");                                                  /* from the main menu: close */
+    }
+    S.dirty = true;
+}
+
+static void panel_key(SDL_Keycode k, bool back) {
+    Page *page = cur_page();
+    Row *r = S.focus_rows && page && page->nrows ? &page->rows[S.row] : NULL;
+    Live *lv = r ? live(r) : NULL;
+    if (lv && lv->buf) {                                          /* typing in a text row */
+        if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { setstr(&lv->pick, lv->buf); setstr(&lv->buf, NULL); apply_row(r); }
+        else if (k == SDLK_ESCAPE) setstr(&lv->buf, NULL);
+        else if (k == SDLK_BACKSPACE && *lv->buf) { size_t n = strlen(lv->buf); while (n && (lv->buf[n - 1] & 0xC0) == 0x80) n--; if (n) n--; lv->buf[n] = 0; }
+        S.dirty = true;
+        return;
+    }
+    if (k == SDLK_Q || k == SDLK_E || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) {   /* tabs */
+        int d = (k == SDLK_E || k == SDLK_PAGEDOWN) ? 1 : -1;
+        S.tab = (S.tab + d + S.ntabs) % S.ntabs; S.page = 0; S.row = 0; S.focus_rows = false;
+        sound("move"); page_change(false); return;
+    }
+    if (!S.focus_rows) {                                          /* on the pages */
+        Tab *t = cur_tab();
+        if ((k == SDLK_UP || k == SDLK_DOWN) && t->npages) { S.page = (S.page + (k == SDLK_DOWN ? 1 : -1) + t->npages) % t->npages; S.row = 0; sound("move"); page_change(false); }
+        else if ((k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) && page && page->nrows) { S.focus_rows = true; S.row = 0; sound("choose"); S.dirty = true; }
+        else if (back) show_menu("main", false, 0);
+        return;
+    }
+    /* on the rows */
+    if ((k == SDLK_UP || k == SDLK_DOWN) && page->nrows) { S.row = (S.row + (k == SDLK_DOWN ? 1 : -1) + page->nrows) % page->nrows; sound("move"); S.dirty = true; return; }
+    bool pickable = r && (r->kind == K_TOGGLE || r->kind == K_CHOICE || r->kind == K_SLIDER);
+    if ((k == SDLK_LEFT || k == SDLK_RIGHT) && pickable) {
+        int st = k == SDLK_RIGHT ? 1 : -1;
+        if (r->kind == K_SLIDER) {
+            double b = lv->pick ? atof(lv->pick) : r->lo, v = fmin(r->hi, fmax(r->lo, b + st * r->step));
+            char s[64]; snprintf(s, sizeof s, "%g", v); setstr(&lv->pick, s);
+        } else {
+            int i = -1; for (int c = 0; c < r->nch; c++) if (lv->pick && !strcmp(lv->pick, r->choices[c])) i = c;
+            i = i < 0 ? 0 : (i + st + r->nch) % r->nch;
+            setstr(&lv->pick, r->choices[i]);
+        }
+        lv->touched = true; setstr(&lv->msg, NULL); sound("move"); S.dirty = true;
+        return;
+    }
+    if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && r) {
+        if (r->kind == K_TEXT) { setstr(&lv->buf, r->secret || !lv->value ? "" : lv->value); S.dirty = true; }
+        else if (r->kind == K_SHOW || r->kind == K_ERROR) read_row(r);
+        else if (r->kind == K_TOGGLE && !lv->touched && lv->value) {   /* nothing picked: Enter flips it */
+            int i = 0; for (int c = 0; c < r->nch; c++) if (!strcmp(lv->value, r->choices[c])) i = c;
+            setstr(&lv->pick, r->choices[(i + 1) % r->nch]); apply_row(r);
+        } else apply_row(r);
+        return;
+    }
+    if (back || k == SDLK_LEFT) { S.focus_rows = false; S.dirty = true; }
+}
+
+void key(SDL_Keycode k) {
+    S.last_key = now();
+    if (S.alert) { alert_key(k); return; }
+    if (S.idle) { S.erase_goal = 0; S.idle = false; return; }       /* any key brings the words back */
+    S.footer[0] = 0;
+    bool back = is_key(k, L("back_key"));
+    if (S.mode == M_MENU) menu_key(k, back);
+    else if (S.mode == M_READ) read_key(k, back);
+    else panel_key(k, back);
+}
