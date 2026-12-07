@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+/* a screen is ready for a frame: draw it */
 static void output_frame(struct wl_listener *l, void *data) {
     struct output *o = wl_container_of(l, o, frame);
     struct wlr_scene_output *so = wlr_scene_get_scene_output(L.scene, o->wlr);
@@ -18,6 +19,7 @@ static void output_request_state(struct wl_listener *l, void *data) {
     wlr_output_commit_state(o->wlr, ev->state);
 }
 
+/* a screen went away */
 static void output_destroy(struct wl_listener *l, void *data) {
     struct output *o = wl_container_of(l, o, destroy);
     wl_list_remove(&o->frame.link); wl_list_remove(&o->request_state.link); wl_list_remove(&o->destroy.link);
@@ -26,6 +28,7 @@ static void output_destroy(struct wl_listener *l, void *data) {
     fit_all();
 }
 
+/* a new screen: switch it on at its best mode and put it in the layout */
 static void new_output(struct wl_listener *l, void *data) {
     struct wlr_output *wo = data;
     wlr_output_init_render(wo, L.allocator, L.renderer);

@@ -27,6 +27,7 @@
 #define LIST DIR_ "/admin.conf"
 #define RULE "/etc/sudoers.d/lantern-menu"
 
+/* ------------------------------------------------------------------ small helpers */
 static int fail(const char *m) { fprintf(stderr, "%s\n", m); return 1; }
 
 /* a file only root can change: root's, and not writable by group or others */
@@ -62,6 +63,8 @@ static int admin_commands(const char *conf_path, void (*f)(const char *cmd, bool
 static void write_one(const char *cmd, bool secret, void *f) { fprintf(f, "%016llx %d %s\n", cmd_hash(cmd), secret ? 1 : 0, cmd); }
 static void print_one(const char *cmd, bool secret, void *arg) { (void) secret; (void) arg; printf("%s\n", cmd); }
 
+/* ------------------------------------------------------------------ what each command does */
+/* --approve CONF USER (as root, with the password): copy the admin commands and add the sudo rule */
 static int approve(const char *conf_path, const char *user) {
     if (geteuid() != 0) return fail("--approve must run as root (with your password)");
     for (const char *c = user; *c; c++) if (!(isalnum((unsigned char) *c) || *c == '_' || *c == '-' || *c == '.')) return fail("that isn't a user name");
@@ -88,6 +91,7 @@ static int approve(const char *conf_path, const char *user) {
     return 0;
 }
 
+/* run --forget: remove the rule and the copy */
 static int forget(void) {
     if (geteuid() != 0) return fail("run it through sudo");
     unlink(RULE); unlink(LIST);
@@ -95,6 +99,7 @@ static int forget(void) {
     return 0;
 }
 
+/* run HASH (through sudo): find that approved command and run it with the value from stdin */
 static int run(const char *hash) {
     if (geteuid() != 0) return fail("run it through sudo");
     if (!root_only(LIST)) return fail("no approved commands (approve them in MIMIC → Starting)");
@@ -118,6 +123,7 @@ static int run(const char *hash) {
     return fail("can't start /bin/sh");
 }
 
+/* --status [CONF]: on, off, or changed (CONF has an admin command that wasn't approved) */
 static int status(const char *conf_path) {
     FILE *f = fopen(LIST, "r");
     if (!f) { puts("off"); return 0; }
@@ -142,6 +148,7 @@ static int status(const char *conf_path) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ start */
 int main(int argc, char **argv) {
     if (argc > 3 && !strcmp(argv[1], "--approve")) return approve(argv[2], argv[3]);
     if (argc > 2 && !strcmp(argv[1], "run")) return !strcmp(argv[2], "--forget") ? forget() : run(argv[2]);

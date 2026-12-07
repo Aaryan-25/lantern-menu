@@ -9,6 +9,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+/* send WORDS to lantern-menu.sock (it may not be running yet: then nothing happens) */
 void tell_menu(const char *words) {
     if (!runtime_dir()) return;
     struct sockaddr_un a = { .sun_family = AF_UNIX };
@@ -19,6 +20,7 @@ void tell_menu(const char *words) {
     close(s);
 }
 
+/* up: the menu above everything, with the keyboard; down: the program in front gets it back */
 void menu_show(bool up) {
     L.menu_up = up && L.menu;
     if (L.menu) {

@@ -12,9 +12,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ------------------------------------------------------------------ layout */
+/* where the words go: from Y0 (part of the height), STEP apart; tighter when there are many */
 void menu_layout(float *y0, float *step) { if (S.nitems <= 5) { *y0 = 0.30f; *step = 0.11f; } else { *y0 = 0.22f; *step = 0.085f; } }
+/* how big the words are */
 float menu_px(void) { float y0, st; menu_layout(&y0, &st); return S.H * st * 0.6f * S.font_scale; }
 
+/* ------------------------------------------------------------------ the words in sand */
 /* where each grain goes so the words (the chosen one brighter) and the diamond appear in sand */
 static void menu_homes(float *out) {
     int w = S.W / 2, h = S.H / 2;
@@ -60,6 +64,7 @@ void menu_load_sand(double length, float slow, bool gather) {
     S.sand_goal = 1;
 }
 
+/* ------------------------------------------------------------------ CONTINUE: the open programs */
 /* CONTINUE: the open programs, from wmctrl (X11 desktops). Each becomes a word; choosing it switches to it.
    With no wmctrl, or on Wayland, the list is empty and CONTINUE doesn't show. */
 int open_programs(void) {
@@ -100,6 +105,7 @@ int open_programs(void) {
 }
 
 static Word items[64];
+/* the menu becomes the list of open programs, then BACK */
 void show_continue(void) {
     open_programs();
     S.in_continue = true;
@@ -111,6 +117,8 @@ void show_continue(void) {
     S.dirty = true;
 }
 
+/* ------------------------------------------------------------------ showing a menu, choosing, leaving */
+/* show the menu called NAME (gather: the words gather out of sand); SEL is chosen */
 void show_menu(const char *name, bool gather, int sel) {
     S.mode = M_MENU; S.in_continue = false;
     int progs = -1;
@@ -148,6 +156,7 @@ void leave(const char *then) {
     S.leaving = true;
 }
 
+/* Enter on the chosen word: do its action */
 void menu_choose(void) {
     if (!S.nitems) return;
     Word *w = &S.items[S.sel];
@@ -168,6 +177,7 @@ void menu_choose(void) {
     else { char m[600]; snprintf(m, sizeof m, "run %s", !strncmp(a, "run ", 4) ? a + 4 : a); leave(m); }
 }
 
+/* ------------------------------------------------------------------ the picture */
 /* the sharp layer of the menu: the corners always; the words too when there's no sand (ultra-light) */
 unsigned char *menu_picture(void) {
     drawn_reset();

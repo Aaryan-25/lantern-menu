@@ -8,6 +8,8 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
 
+/* ------------------------------------------------------------------ fonts */
+/* a whole file into memory (N: its size); NULL if it's empty or unreadable */
 static unsigned char *slurp(const char *p, size_t *n) {
     FILE *f = fopen(p, "rb"); if (!f) return NULL;
     fseek(f, 0, SEEK_END); long l = ftell(f); fseek(f, 0, SEEK_SET);
@@ -32,6 +34,7 @@ static bool font_ok(const unsigned char *d, size_t n) {
     return true;
 }
 
+/* the first font in PATHS that loads and checks out */
 static bool load_font(stbtt_fontinfo *fi, unsigned char **data, const char *const *paths) {
     for (int i = 0; paths[i]; i++) {
         if (!*paths[i]) continue;
@@ -59,6 +62,8 @@ void fonts(void) {
     if (!S.has_font && S.has_fallback) { S.font = S.fallback; S.has_font = true; }
 }
 
+/* ------------------------------------------------------------------ measuring and drawing letters */
+/* the next letter of a UTF-8 string (moves *S past it) */
 static int utf8(const char **s) {
     const unsigned char *p = (const unsigned char *) *s; int c = *p, n = 0;
     if (c < 0x80) n = 0; else if ((c & 0xE0) == 0xC0) { c &= 0x1F; n = 1; } else if ((c & 0xF0) == 0xE0) { c &= 0x0F; n = 2; } else { c &= 0x07; n = 3; }
@@ -68,12 +73,14 @@ static int utf8(const char **s) {
     return c;
 }
 
+/* the font that has this letter: the main one, else the fallback */
 static stbtt_fontinfo *font_for(int cp) {
     if (S.has_font && stbtt_FindGlyphIndex(&S.font, cp)) return &S.font;
     if (S.has_fallback && stbtt_FindGlyphIndex(&S.fallback, cp)) return &S.fallback;
     return S.has_font ? &S.font : NULL;
 }
 
+/* how wide S is at size PX */
 float text_width(const char *s, float px) {
     float w = 0; int prev = 0; stbtt_fontinfo *pf = NULL;
     while (*s) {
@@ -93,6 +100,7 @@ float ui_px(void) {
     return fmaxf(15, grown) * S.font_scale;
 }
 
+/* ------------------------------------------------------------------ what the last picture said (tests) */
 /* what the last picture said, for tests */
 static char drawn_now[32768], drawn_last[32768];
 void drawn_reset(void) { memcpy(drawn_last, drawn_now, sizeof drawn_now); drawn_now[0] = 0; S.scrolling = false; hit_reset(); }
@@ -102,6 +110,7 @@ void drawn_add(const char *s, float x, float y) {
 }
 const char *drawn_text(void) { return drawn_now[0] ? drawn_now : drawn_last; }
 
+/* ------------------------------------------------------------------ drawing */
 /* letters are only drawn between these two x positions (text_fit sets them while it draws) */
 static float clip0 = -1e9f, clip1 = 1e9f;
 
@@ -147,6 +156,7 @@ float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y
     return x;
 }
 
+/* ------------------------------------------------------------------ text in a limited space, and wrapping */
 /* text that must stay within MAXW pixels from x. If it's longer: with scroll, it slides slowly to its end and
    back, pausing at each end (and the screen is painted again while it moves); without, it's cut with "…". */
 float text_fit(float x, float y, const char *s, RGB col, float px, float maxw, bool scroll) {

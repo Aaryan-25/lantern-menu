@@ -11,7 +11,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* ------------------------------------------------------------------ reading the shelves */
 static int cmpstr(const void *a, const void *b) { return strcmp((const char *) a, (const char *) b); }
+/* a guide's title: its first "# " line, or its file name */
 static void info_title(const char *path, char *out, int n) {
     FILE *f = fopen(path, "r"); char l[512];
     const char *b = strrchr(path, '/'); snprintf(out, n, "%s", b ? b + 1 : path);
@@ -20,6 +22,7 @@ static void info_title(const char *path, char *out, int n) {
     while (fgets(l, sizeof l, f)) if (l[0] == '#' && l[1] == ' ') { l[strcspn(l, "\n")] = 0; snprintf(out, n, "%s", l + 2); break; }
     fclose(f);
 }
+/* does the file at PATH contain Q (any case)? */
 static bool contains_ci(const char *path, const char *q) {
     if (!*q) return true;
     FILE *f = fopen(path, "r"); if (!f) return false;
@@ -84,6 +87,9 @@ void info_load(void) {               /* the chosen guide, wrapped to the reading
     }
     fclose(f);
 }
+
+/* ------------------------------------------------------------------ opening INFO */
+/* the shelves are DIR's folders (LEARN first); open the first guide */
 void open_info(const char *dir) {
     const char *d = dir && *dir ? dir : getenv("LANTERN_INFO");
     char mine[600]; snprintf(mine, sizeof mine, "%sinfo", base_dir());
@@ -103,6 +109,9 @@ void open_info(const char *dir) {
     info_list(); info_load();
     S.crisp_goal = 1; S.sand_goal = 0; S.dirty = true;
 }
+
+/* ------------------------------------------------------------------ the picture */
+/* shelves along the top, the guides on the left, the open guide on the right */
 unsigned char *read_picture(void) {
     int W = S.W, H = S.H;
     drawn_reset();
@@ -143,6 +152,9 @@ unsigned char *read_picture(void) {
     S.lamp_row[0] = S.reading_text ? RX - 20 : LX - 2; S.lamp_row[1] = S.reading_text ? y0 : y0 + (S.guide - top) * LH;
     return S.crisp;
 }
+
+/* ------------------------------------------------------------------ keys */
+/* Q E shelves, up/down guides (or lines, while reading), right reads, F finds, back key back */
 void read_key(SDL_Keycode k, bool back) {
     int rvis = (int) (S.H * 0.62f) / (int) (ui_px() * 0.85f * 1.6f);
     if (S.typing_query) {

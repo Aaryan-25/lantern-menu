@@ -59,6 +59,8 @@ const int NLOOK = sizeof LOOK / sizeof LOOK[0];
 static const char *ROW_KINDS[] = { "action", "toggle", "slider", "choice", "text", "show", "link",
                                    "section", "note", "meter", "table" };
 
+/* ------------------------------------------------------------------ where lantern.conf is */
+/* LANTERN_CONF, or ~/.config/shadow/lantern.conf */
 const char *conf_path(void) {
     static char p[512];
     const char *e = getenv("LANTERN_CONF");
@@ -69,16 +71,20 @@ const char *conf_path(void) {
     return p;
 }
 
+/* ------------------------------------------------------------------ the look: its settings and their choices (the LOOK table above) */
+/* which LOOK entry KEY is (-1: none) */
 int look_index(const char *key) {
     for (int i = 0; i < NLOOK; i++) if (!strcmp(LOOK[i].key, key)) return i;
     return -1;
 }
+/* settings that take any value (a path, a colour) rather than one of their choices */
 bool look_free(const char *key) {
     return !strcmp(key, "picture") || !strcmp(key, "font") || !strcmp(key, "void") || !strcmp(key, "shade")
         || !strcmp(key, "mist") || !strcmp(key, "text") || !strcmp(key, "pale");
 }
 const char *conf_look(Conf *c, const char *key) { int i = look_index(key); return i < 0 ? "" : c->look[i]; }
 
+/* is VALUE allowed for look KEY? if not, WHY says what is */
 int conf_check_look(const char *key, const char *value, char *why, int n) {
     int i = look_index(key);
     if (i < 0) { snprintf(why, n, "look has no `%s`", key); return -1; }
@@ -97,6 +103,7 @@ int conf_check_look(const char *key, const char *value, char *why, int n) {
     return -1;
 }
 
+/* ------------------------------------------------------------------ reading a line */
 /* " # note": a # standing alone (space or start before, space or end after) starts a note */
 static void strip_note(char *s) {
     char q = 0;
@@ -134,17 +141,21 @@ static int words(char *s, char out[][48], int max) {        /* quotes keep words
 typedef struct { int section; Tab *tab; Page *page; Row *row; Menu *menu; } State;
 enum { S_NONE, S_LOOK, S_KEYS, S_START, S_MENU, S_CORNER, S_TAB, S_EVENTS };
 
+/* ------------------------------------------------------------------ finding things */
+/* a tab by name (any case) */
 static Tab *find_tab(Conf *c, const char *name) {
     for (int i = 0; i < c->ntabs; i++) if (!strcasecmp(c->tabs[i].name, name)) return &c->tabs[i];
     return NULL;
 }
+/* a menu by name (any case) */
 Menu *conf_menu(Conf *c, const char *name) {
     for (int i = 0; i < c->nmenus; i++) if (!strcasecmp(c->menus[i].name, name)) return &c->menus[i];
     return NULL;
 }
 
-static void read_file(Conf *c, const char *path, State *st, int depth);
+static void read_file(Conf *c, const char *path, State *st, int depth);   /* (below: includes call it back) */
 
+/* ------------------------------------------------------------------ one line of the file: what it is depends on its first word and the section it's in */
 static void one_line(Conf *c, char *line, const char *where, const char *path, State *st, int depth) {
     char first[64] = "";
     sscanf(line, "%63s", first);
@@ -341,6 +352,8 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
     else ERR("%s: Lantern doesn't know `%s`", where, first);
 }
 
+/* ------------------------------------------------------------------ a whole file (and the files it includes) */
+/* read PATH line by line; includes go up to 8 deep */
 static void read_file(Conf *c, const char *path, State *st, int depth) {
     if (depth > 8) { ERR("%s: too many includes inside includes", path); return; }
     FILE *f = fopen(path, "r");
@@ -361,6 +374,8 @@ static void read_file(Conf *c, const char *path, State *st, int depth) {
     fclose(f);
 }
 
+/* ------------------------------------------------------------------ after reading: what each row still needs, and sub-pages */
+/* mistakes a row can't work with go to MISTAKES; sub-pages get a row in their parent that opens them */
 static void check_rows(Conf *c) {
     for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) for (int i = 0; i < c->tabs[t].pages[p].nrows; i++) {
         Row *r = &c->tabs[t].pages[p].rows[i];
@@ -394,6 +409,8 @@ static void check_rows(Conf *c) {
     }
 }
 
+/* ------------------------------------------------------------------ loading and freeing */
+/* read lantern.conf (never fails: what's wrong is in ->errors) */
 Conf *conf_load(const char *path) {
     Conf *c = calloc(1, sizeof *c);
     for (int i = 0; i < NLOOK; i++) snprintf(c->look[i], 128, "%s", LOOK[i].choices[0]);
@@ -419,6 +436,7 @@ Conf *conf_load(const char *path) {
     return c;
 }
 
+/* free everything conf_load made */
 void conf_free(Conf *c) {
     if (!c) return;
     for (int t = 0; t < c->ntabs; t++) {
@@ -436,6 +454,8 @@ void conf_free(Conf *c) {
 }
 
 /* change one look line in the file itself, keeping every other line and note */
+
+/* ------------------------------------------------------------------ MIMIC: writing one look setting back into the file */
 /* the file that holds the `look` section: the main file, or the first included one that has it */
 static bool has_look(const char *path) {
     FILE *f = fopen(path, "r"); if (!f) return false;
@@ -488,18 +508,23 @@ int conf_write_look(const char *main_path, const char *key, const char *value) {
     return rename(tmp, path);
 }
 
+/* ------------------------------------------------------------------ reading values commands print */
+/* on, yes, true, 1, enabled */
 bool is_on(const char *s) {
     char w[16] = ""; sscanf(s ? s : "", "%15s", w);
     for (char *p = w; *p; p++) *p = tolower((unsigned char) *p);
     return !strcmp(w, "on") || !strcmp(w, "yes") || !strcmp(w, "true") || !strcmp(w, "1") || !strcmp(w, "enabled") || !strcmp(w, "y");
 }
 
+/* the first number in S */
 bool number(const char *s, double *out) {
     for (; s && *s; s++) if (isdigit((unsigned char) *s) || ((*s == '-' || *s == '.') && isdigit((unsigned char) s[1]))) { *out = strtod(s, NULL); return true; }
     return false;
 }
 
 /* {value} becomes the value, safely quoted; a secret row's value only ever reaches the command as $FATE_VALUE */
+
+/* ------------------------------------------------------------------ putting a value into a command, safely */
 /* Put VALUE where {KEY} is in CMD so that the shell always takes it as plain text, wherever {KEY} sits: outside
    quotes it's put in '...'; inside "..." its \ " $ ` are escaped; inside '...' the quote is closed around it.
    With ENV (a variable's name), "$ENV" goes in instead, so the value never enters the command at all. */
@@ -556,6 +581,7 @@ const char *runtime_dir(void) {
     return dir;
 }
 
+/* ------------------------------------------------------------------ naming a command (lantern-admin) */
 /* FNV-1a: a short stable name for a command, so lantern-admin can find an approved one */
 unsigned long long cmd_hash(const char *cmd) {
     unsigned long long h = 1469598103934665603ULL;

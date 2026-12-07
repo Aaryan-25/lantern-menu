@@ -15,6 +15,7 @@
 #include <string.h>
 #include <strings.h>
 
+/* is K the key the look names (back_key, close_key)? */
 static bool is_key(SDL_Keycode k, const char *name) {
     if (!strcasecmp(name, "Escape")) return k == SDLK_ESCAPE;
     if (!strcasecmp(name, "BackSpace")) return k == SDLK_BACKSPACE;
@@ -24,6 +25,8 @@ static bool is_key(SDL_Keycode k, const char *name) {
     return k == SDL_GetKeyFromName(name);
 }
 
+/* ------------------------------------------------------------------ one part per screen */
+/* the red alert: Enter or Space three times */
 static void alert_key(SDL_Keycode k) {
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
         if (++S.alert_presses >= 3) {
@@ -35,6 +38,7 @@ static void alert_key(SDL_Keycode k) {
     S.dirty = true;
 }
 
+/* the menu and SLUMBER (and CONTINUE's list) */
 static void menu_key(SDL_Keycode k, bool back) {
     if (k == SDLK_UP || k == SDLK_W || k == SDLK_K) { if (S.nitems) { S.sel = (S.sel - 1 + S.nitems) % S.nitems; menu_load_sand(0.45, 0.25f, false); sound("move"); } }
     else if (k == SDLK_DOWN || k == SDLK_S || k == SDLK_J || k == SDLK_TAB) { if (S.nitems) { S.sel = (S.sel + 1) % S.nitems; menu_load_sand(0.45, 0.25f, false); sound("move"); } }
@@ -52,6 +56,7 @@ static void menu_key(SDL_Keycode k, bool back) {
     S.dirty = true;
 }
 
+/* FATE: typing in a text row, tabs, pages, rows, picking and applying */
 static void panel_key(SDL_Keycode k, bool back) {
     Page *page = cur_page();
     Row *r = S.focus_rows && page && page->nrows ? &page->rows[S.row] : NULL;
@@ -107,6 +112,8 @@ static void panel_key(SDL_Keycode k, bool back) {
     if (back || k == SDLK_LEFT) panel_up();                 /* a sub-page: up to its parent; otherwise to the pages */
 }
 
+/* ------------------------------------------------------------------ every key comes in here */
+/* first the alert, waking from idle and the yin-yang; then the open screen's part */
 static void key_do(SDL_Keycode k, bool force_back) {
     S.last_key = now();
     if (S.alert) { alert_key(k); return; }

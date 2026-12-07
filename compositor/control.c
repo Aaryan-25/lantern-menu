@@ -15,6 +15,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+/* do CMD; OUT gets the reply (the list, or ok) */
 static void answer(char *cmd, char *out, size_t cap) {
     size_t used = 0;
     if (!strcmp(cmd, "list")) {
@@ -39,6 +40,7 @@ static void answer(char *cmd, char *out, size_t cap) {
     if (!*out) snprintf(out, cap, "ok\n");
 }
 
+/* someone connected: read one line, answer, close */
 static int ctl_ready(int fd, uint32_t mask, void *data) {
     int c = accept4(fd, NULL, NULL, SOCK_CLOEXEC);
     if (c < 0) return 0;

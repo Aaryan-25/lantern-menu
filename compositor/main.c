@@ -17,6 +17,8 @@
 
 struct lantern L;
 
+/* ------------------------------------------------------------------ small helpers */
+/* start CMD with sh and forget it */
 void run(const char *cmd) {
     if (!cmd || !*cmd) return;
     pid_t p = fork();
@@ -28,6 +30,7 @@ void run(const char *cmd) {
     }
 }
 
+/* ------------------------------------------------------------------ lantern.conf */
 /* lantern.conf, read by the same reader as lantern-menu's: the keys, the idle screen and (at start) `start` */
 void load_conf(bool run_start) {
     Conf *c = conf_load(conf_path());
@@ -41,6 +44,8 @@ void load_conf(bool run_start) {
     conf_free(c);
 }
 
+/* ------------------------------------------------------------------ start and stop */
+/* SIGHUP: read lantern.conf again; others: leave */
 static int on_signal(int sig, void *data) {
     (void) data;
     if (sig == SIGHUP) load_conf(false); else wl_display_terminate(L.display);

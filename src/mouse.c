@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* ------------------------------------------------------------------ clickable spots (screens note them while painting) */
 void hit_reset(void) { S.nhits = 0; }
 
 void hit_add(int kind, int a, int b, float x0, float y0, float x1, float y1) {
@@ -18,6 +19,7 @@ void hit_add(int kind, int a, int b, float x0, float y0, float x1, float y1) {
     S.hits[S.nhits++] = (Hit){ kind, a, b, x0, y0, x1, y1 };
 }
 
+/* the spot under X,Y (the last painted wins: a choice inside its row) */
 static Hit *hit_at(float x, float y) {
     for (int i = S.nhits - 1; i >= 0; i--) {                  /* the last painted is on top (a choice inside its row) */
         Hit *h = &S.hits[i];
@@ -32,12 +34,15 @@ static void to_picture(float wx, float wy, float *x, float *y) {
     *x = wx * S.W / (ww > 0 ? ww : S.W); *y = wy * S.H / (wh > 0 ? wh : S.H);
 }
 
+/* ------------------------------------------------------------------ the mouse */
+/* any mouse use counts as activity; from idle, it only wakes the words */
 static bool wake(void) {
     S.last_key = now();
     if (S.idle) { S.erase_goal = 0; S.idle = false; return true; }
     return false;
 }
 
+/* the lamp follows; hovering a menu word or a row chooses it */
 void mouse_move(float wx, float wy) {
     static float first[2] = { -1, -1 }; static bool moved;   /* the window opening under the pointer isn't a move */
     if (first[0] < 0) { first[0] = wx; first[1] = wy; return; }
@@ -51,8 +56,10 @@ void mouse_move(float wx, float wy) {
     else if ((h->kind == H_ROW || h->kind == H_CHOICE || h->kind == H_SLIDER) && S.focus_rows && h->a != S.row) { S.row = h->a; S.dirty = true; }
 }
 
+/* stand on row I (into the rows if needed) */
 static void set_row(int i) { if (!S.focus_rows || S.row != i) { S.focus_rows = true; S.row = i; S.dirty = true; } }
 
+/* left: do what's under the pointer; right: back */
 void mouse_click(float wx, float wy, int button) {
     if (wake()) return;
     if (button == SDL_BUTTON_RIGHT) { key_back(); return; }
@@ -90,6 +97,7 @@ void mouse_click(float wx, float wy, int button) {
     }
 }
 
+/* up and down, like the arrow keys (at most 3 steps a turn) */
 void mouse_wheel(float dy) {
     if (wake() || S.alert) return;
     int n = (int) fabsf(dy) > 0 ? (int) fabsf(dy) : 1; if (n > 3) n = 3;

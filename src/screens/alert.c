@@ -14,6 +14,7 @@ unsigned char *alert_picture(void) {
     return S.crisp;
 }
 
+/* the notification band at the top, on the picture just painted */
 void toast_paint(unsigned char *rgba) {
     if (!S.toast[0] || !S.toast_until) return;
     float px = ui_px() * 0.9f, w = text_width(S.toast, px), maxw = S.W * 0.8f;

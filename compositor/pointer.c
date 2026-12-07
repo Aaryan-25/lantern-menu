@@ -7,6 +7,7 @@
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_pointer.h>
 
+/* ------------------------------------------------------------------ mice and touchpads */
 void new_pointer(struct wlr_input_device *dev) {
     wlr_cursor_attach_input_device(L.cursor, dev);
     if (!wlr_input_device_is_libinput(dev)) return;
@@ -18,8 +19,11 @@ void new_pointer(struct wlr_input_device *dev) {
     if (libinput_device_config_dwt_is_available(li)) libinput_device_config_dwt_set_enabled(li, LIBINPUT_CONFIG_DWT_ENABLED);
 }
 
+/* any input: for idle (programs, and the idle screen) */
 static void activity(void) { wlr_idle_notifier_v1_notify_activity(L.idle, L.seat); idle_poke(); }
 
+/* ------------------------------------------------------------------ the pointer */
+/* the window under the pointer gets it */
 static void pointer_moved(uint32_t time) {
     double sx, sy;
     struct wlr_scene_node *node = wlr_scene_node_at(&L.scene->tree.node, L.cursor->x, L.cursor->y, &sx, &sy);
@@ -55,6 +59,7 @@ static void cursor_axis(struct wl_listener *l, void *data) {
 }
 static void cursor_frame(struct wl_listener *l, void *data) { wlr_seat_pointer_notify_frame(L.seat); }
 
+/* ------------------------------------------------------------------ what programs ask */
 /* a program sets its own pointer picture, or copies something (the clipboard) */
 static void request_cursor(struct wl_listener *l, void *data) {
     struct wlr_seat_pointer_request_set_cursor_event *ev = data;
@@ -65,6 +70,7 @@ static void request_selection(struct wl_listener *l, void *data) {
     wlr_seat_set_selection(L.seat, ev->source, ev->serial);
 }
 
+/* ------------------------------------------------------------------ start */
 void pointer_init(void) {
     L.cursor = wlr_cursor_create();
     wlr_cursor_attach_output_layout(L.cursor, L.layout);

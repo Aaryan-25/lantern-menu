@@ -2,6 +2,7 @@
  * or mouse movement the menu comes up over everything (and, after its own `idle` minutes, its words blow away). */
 #include "lantern.h"
 
+/* nothing pressed for that long: the menu comes up */
 static int idle_fired(void *data) {
     if (!L.menu_up) menu_call("show");
     return 0;

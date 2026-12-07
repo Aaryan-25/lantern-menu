@@ -17,6 +17,8 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+/* ------------------------------------------------------------------ the socket files */
+/* NAME in the private runtime folder; false when there's no safe one */
 static bool sock_path(struct sockaddr_un *a, const char *name) {
     const char *dir = runtime_dir();
     if (!dir) return false;                                   /* no safe place for it */
@@ -25,6 +27,7 @@ static bool sock_path(struct sockaddr_un *a, const char *name) {
     return true;
 }
 
+/* ------------------------------------------------------------------ talking to a lantern-menu that's already running */
 /* hand WORDS to the running one; false if none is running */
 bool daemon_send(const char *words) {
     struct sockaddr_un a; if (!sock_path(&a, "lantern-menu.sock")) return false;
@@ -36,6 +39,7 @@ bool daemon_send(const char *words) {
     return true;
 }
 
+/* the listening thread: each message becomes words for the next frame */
 static void *listen_main(void *arg) {
     int s = *(int *) arg; free(arg);
     for (;;) {
@@ -58,6 +62,7 @@ bool daemon_listen(void) {
     return true;
 }
 
+/* ------------------------------------------------------------------ the Lantern desktop */
 bool under_lantern(void) { const char *e = getenv("LANTERN_COMPOSITOR"); return e && *e; }
 
 /* ask the Lantern desktop (lantern.sock); its answer, or NULL when it isn't there */
@@ -74,6 +79,8 @@ char *ask_lantern(const char *words) {
     return buf;
 }
 
+/* ------------------------------------------------------------------ the window: show, hide, done */
+/* bring the menu up (asks the desktop on Lantern) */
 void window_show(void) {
     if (!S.shown) event("show");
     if (under_lantern()) { S.shown = true; free(ask_lantern("raise")); S.dirty = true; return; }
@@ -82,6 +89,7 @@ void window_show(void) {
     S.dirty = true;
 }
 
+/* put it away (the desktop hides it on Lantern) */
 void window_hide(void) {
     if (S.shown) event("hide");
     if (under_lantern()) { S.shown = false; free(ask_lantern("hide")); return; }   /* the desktop hides it */

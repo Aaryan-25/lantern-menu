@@ -7,6 +7,7 @@
 #include <string.h>
 #include <unistd.h>
 
+/* play KIND ("move" or "choose"), making its .wav the first time */
 void sound(const char *kind) {
     if (strcmp(L("sounds"), "on")) return;
     const char *d = runtime_dir(); if (!d) return;

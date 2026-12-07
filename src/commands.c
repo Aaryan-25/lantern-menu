@@ -13,6 +13,8 @@
 
 static Ev *evq;
 
+/* ------------------------------------------------------------------ finished commands: a queue the next frame takes from */
+/* a job finished: put its result in the queue and wake the main loop */
 static void post(int kind, int idx, int gen, bool ok, char *out) {
     Ev *e = calloc(1, sizeof *e); e->kind = kind; e->idx = idx; e->gen = gen; e->ok = ok; e->out = out;
     pthread_mutex_lock(&S.lock);
@@ -23,11 +25,13 @@ static void post(int kind, int idx, int gen, bool ok, char *out) {
 
 void post_command(char *words) { post(E_CMD, 0, -1, true, words); }
 
+/* the main loop takes every result that came in since last time */
 Ev *take_events(void) {
     pthread_mutex_lock(&S.lock); Ev *q = evq; evq = NULL; pthread_mutex_unlock(&S.lock);
     return q;
 }
 
+/* ------------------------------------------------------------------ admin rows: through lantern-admin when approved */
 /* Admin commands: when they've been approved (lantern-admin --approve), they go through lantern-admin, which runs
    only approved commands, with no password. Otherwise through sudo -n / doas -n, which works only where no
    password is asked. Gives the helper's path (in HELPER), or false when nothing is approved. */
@@ -38,6 +42,7 @@ static bool admin_helper(char *helper, size_t n) {
     fclose(f);
     return ok;
 }
+/* is this command (by its hash) one of the approved ones? */
 static bool approved(unsigned long long h) {
     FILE *f = fopen("/etc/lantern-menu/admin.conf", "r"); if (!f) return false;
     char line[4096], want[20]; snprintf(want, sizeof want, "%016llx ", h);
@@ -47,6 +52,7 @@ static bool approved(unsigned long long h) {
     return yes;
 }
 
+/* ------------------------------------------------------------------ running one command */
 /* run sh -c CMD, with VALUE put in place of {value} (as plain text; or as "$FATE_VALUE" when secret or admin), with a
    time limit; as the system when admin (see above). Returns what it printed.
    It runs in its own process group: on the time limit, it and everything it started are stopped. Once sh itself
@@ -124,6 +130,9 @@ bool run_cmd(const char *cmd, bool admin, bool secret, int timeout, const char *
 }
 
 typedef struct { int idx, kind, gen; char *cmd; bool admin, secret; int timeout; char *value; } Job;
+
+/* ------------------------------------------------------------------ jobs: a command in its own thread */
+/* the thread: run it, then post the result */
 static void *job_main(void *a) {
     Job *j = a; char *out = NULL;
     bool ok = run_cmd(j->cmd, j->admin, j->secret, j->timeout, j->value, &out);
@@ -132,6 +141,7 @@ static void *job_main(void *a) {
     return NULL;
 }
 
+/* start a command in the background; its result comes back as an event of KIND for row/line IDX */
 void job(int kind, int idx, const char *cmd, bool admin, bool secret, int timeout, const char *value) {
     if (!cmd || !*cmd) return;                                  /* nothing to run (MISTAKES says so) */
     Job *j = calloc(1, sizeof *j);
@@ -141,6 +151,7 @@ void job(int kind, int idx, const char *cmd, bool admin, bool secret, int timeou
     pthread_attr_destroy(&at);
 }
 
+/* ------------------------------------------------------------------ starting a program and forgetting it */
 /* start it and forget it. Two forks: the middle one exits at once and is collected here, so the program that
    runs belongs to the system, not to us, and never lingers as a "zombie" when it ends */
 void launch(const char *cmd) {

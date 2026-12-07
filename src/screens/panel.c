@@ -14,16 +14,19 @@
 #include <unistd.h>
 
 /* ------------------------------------------------------------------ the tabs: the file's, MIMIC, MISTAKES */
+/* free every row's live state */
 static void free_live(void) {
     for (int i = 0; i < S.nlives; i++) { free(S.lives[i].value); free(S.lives[i].pick); free(S.lives[i].msg); free(S.lives[i].buf); free(S.lives[i].details); }
     free(S.lives); S.lives = NULL; S.nlives = 0;
 }
+/* a built-in row (MIMIC, MISTAKES) */
 static void add_row(Page *p, int kind, const char *label, const char *help, const char *look_key) {
     p->rows = realloc(p->rows, sizeof *p->rows * (p->nrows + 1));
     Row *r = &p->rows[p->nrows++]; memset(r, 0, sizeof *r);
     r->kind = kind; snprintf(r->label, sizeof r->label, "%s", label); r->help = help ? strdup(help) : NULL; r->look_key = look_key;
     strcpy(r->where, "built in");
 }
+/* S.tabs: the file's tabs, MIMIC (built in, or after the file's own MIMIC pages), MISTAKES; every row gets a live state */
 static void build_tabs(void) {
     static const char *groups[][12] = {
         { "Face and colour", "face", "night_light", "red_alert", "void", "shade", "mist", "text", "pale", NULL },
@@ -97,6 +100,8 @@ static void build_tabs(void) {
     S.lives = calloc(n ? n : 1, sizeof *S.lives); S.nlives = n;
 }
 
+/* ------------------------------------------------------------------ reading lantern.conf */
+/* read it (the first time: copy the starter file), build the tabs */
 void load(void) {
     snprintf(S.path, sizeof S.path, "%s", conf_path());
     struct stat st;
@@ -125,6 +130,7 @@ void load(void) {
     conf_free(old);
 }
 
+/* has any of its files changed on disk since? */
 bool changed(void) {
     struct stat st;
     if (!S.conf->nfiles) return stat(S.path, &st) == 0;
@@ -132,12 +138,14 @@ bool changed(void) {
     return false;
 }
 
-/* ------------------------------------------------------------------ the panel */
+/* ------------------------------------------------------------------ where we are: the open tab, page, and a row's state */
 Tab *cur_tab(void) { return &S.tabs[S.tab % S.ntabs]; }
 Page *cur_page(void) { Tab *t = cur_tab(); return t->npages ? &t->pages[S.page % t->npages] : NULL; }
 Live *live(Row *r) { return &S.lives[r->idx]; }
 void setstr(char **p, const char *v) { free(*p); *p = v ? strdup(v) : NULL; }
 
+/* ------------------------------------------------------------------ rows: reading values */
+/* run the row's read command (a MIMIC row reads the look instead) */
 void read_row(Row *r) {
     Live *lv = live(r);
     if (r->look_key) { setstr(&lv->value, L(r->look_key)); if (!lv->touched) setstr(&lv->pick, lv->value); return; }
@@ -153,6 +161,7 @@ void load_live_page(Page *p) {
         job(E_ROWS, t * 1000 + k, p->rows_cmd, false, false, 15, NULL);
     }
 }
+/* a live page's command finished: its lines (KIND|label|value|action|help) become its rows */
 void got_rows(int code, bool ok, char *out) {
     int t = code / 1000, k = code % 1000;
     if (t >= S.ntabs || k >= S.tabs[t].npages) return;
@@ -198,17 +207,22 @@ void got_rows(int code, bool ok, char *out) {
     if (cur_page() == p && S.row >= p->nrows) S.row = p->nrows ? p->nrows - 1 : 0;
     S.dirty = true;
 }
+/* read every row of the open page */
 static void refresh_page(void) {
     Page *p = cur_page();
     if (p && p->rows_cmd) { load_live_page(p); return; }
     for (int i = 0; p && i < p->nrows; i++) read_row(&p->rows[i]);
 }
 
+/* the row whose live state is IDX */
 Row *row_by_idx(int idx) {
     for (int t = 0; t < S.ntabs; t++) for (int p = 0; p < S.tabs[t].npages; p++) for (int i = 0; i < S.tabs[t].pages[p].nrows; i++)
         if (S.tabs[t].pages[p].rows[i].idx == idx) return &S.tabs[t].pages[p].rows[i];
     return NULL;
 }
+
+/* ------------------------------------------------------------------ pages: changing, links, opening FATE */
+/* show the open page (with sand flying to it, when the look says so) */
 void page_change(bool first, bool tab) {
     refresh_page();
     unsigned char *img = panel_picture();
@@ -234,6 +248,7 @@ void page_change(bool first, bool tab) {
     S.dirty = true;
 }
 
+/* TAB / PAGE: go there */
 static void go_link(const char *to) {
     char t[128] = "", p[128] = "";
     const char *sl = strchr(to, '/');
@@ -250,17 +265,20 @@ static void go_link(const char *to) {
     }
 }
 
+/* open FATE, at TARGET (TAB [/ PAGE]) if given */
 void open_panel(const char *target) {
     S.mode = M_PANEL;
     if (target && *target) go_link(target);
     page_change(true, true);
 }
 
+/* ------------------------------------------------------------------ rows: picking and applying */
 void value_out(Row *r, Live *lv, char *buf, int n) {
     if (r->kind == K_SLIDER && lv->pick) { double v = atof(lv->pick); if (v == floor(v)) snprintf(buf, n, "%.0f", v); else snprintf(buf, n, "%g", v); }
     else snprintf(buf, n, "%s", lv->pick ? lv->pick : "");
 }
 
+/* Enter: run the row's command with the picked value (a link opens, a MIMIC row writes the look) */
 void apply_row(Row *r) {
     if (!r || !row_selectable(r)) return;                     /* a section, note or table does nothing */
     Live *lv = live(r);
@@ -295,6 +313,7 @@ void apply_row(Row *r) {
     S.dirty = true;
 }
 
+/* a read finished: turn what it printed into the row's value (per kind) */
 void got_value(Row *r, bool ok, char *out) {
     Live *lv = live(r);
     lv->reading = false;
@@ -327,6 +346,7 @@ void got_value(Row *r, bool ok, char *out) {
     S.dirty = true;
 }
 
+/* an apply finished: the message, then read the value again */
 void applied(Row *r, bool ok, char *out) {
     Live *lv = live(r);
     lv->touched = false;
@@ -415,6 +435,7 @@ void details_tick(void) {
     job(E_DETAILS, r->idx, r->details, r->admin, false, 8, NULL);
 }
 
+/* a details command finished: keep its output for the pane */
 void got_details(Row *r, bool ok, char *out) {
     Live *lv = live(r);
     lv->details_reading = false; lv->details_next = now() + 5;             /* again in 5 seconds, while it's chosen */

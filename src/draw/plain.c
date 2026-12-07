@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* ------------------------------------------------------------------ starting */
 /* a white dot that fades out from its middle: the lamp, drawn as big as needed */
 static SDL_Texture *make_glow(void) {
     const int n = 128;
@@ -25,6 +26,7 @@ static SDL_Texture *make_glow(void) {
     return t;
 }
 
+/* after the window exists: SDL's 2D drawing, the picture's texture, the lamp */
 bool plain_init(void) {
     S.ren = SDL_CreateRenderer(S.win, NULL);                       /* the best SDL has: GPU if it can, else processor */
     if (!S.ren) S.ren = SDL_CreateRenderer(S.win, SDL_SOFTWARE_RENDERER);
@@ -37,10 +39,13 @@ bool plain_init(void) {
     return true;
 }
 
+/* ------------------------------------------------------------------ one frame */
+/* a new picture from the screen */
 void plain_upload(const unsigned char *picture) {
     SDL_UpdateTexture(S.ptex, NULL, picture, S.W * 4);
 }
 
+/* clear, the lamp under the letters, the picture, then the night light / yin-yang dark */
 void plain_render(void) {
     int fw, fh; SDL_GetCurrentRenderOutputSize(S.ren, &fw, &fh);
     double t = now();
@@ -72,6 +77,7 @@ void plain_render(void) {
     }
 }
 
+/* ------------------------------------------------------------------ tests */
 /* the screen as a .ppm picture (tests) */
 void plain_shot(const char *path) {
     SDL_Surface *s = SDL_RenderReadPixels(S.ren, NULL);

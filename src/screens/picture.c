@@ -19,6 +19,8 @@
 #define BOX_W 0.42f
 #define BOX_H 0.80f
 
+/* ------------------------------------------------------------------ the sources */
+/* the moon (the old Golem's), S pixels square */
 static float *moon(int s) {
     float *pic = calloc((size_t) s * s, sizeof *pic);
     for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) {
@@ -59,6 +61,7 @@ static float *from_text(const char *text, int bw, int bh, int *pw, int *ph) {
     return pic;
 }
 
+/* ------------------------------------------------------------------ a script's picture: run in the background */
 /* what the script printed last (the picture is made from it until it prints again) */
 static char *script_out;
 static bool script_running;
@@ -71,6 +74,7 @@ void picture_refresh(void) {
     job(E_PICTURE, 0, src + 4, false, false, 15, NULL);
 }
 
+/* the script finished: make the picture from what it printed, and let the sand fly to it */
 void picture_done(bool ok, const char *out) {
     script_running = false;
     free(script_out); script_out = strdup(ok ? out : "");
@@ -79,6 +83,8 @@ void picture_done(bool ok, const char *out) {
     S.dirty = true;
 }
 
+/* ------------------------------------------------------------------ making the picture */
+/* S.pic from the look's `picture` (with sand, S.scene: where its grains go) */
 void make_picture(void) {
     int w = S.W / 2, h = S.H / 2;
     free(S.pic); S.pic = calloc((size_t) w * h, sizeof *S.pic); S.pic_w = w; S.pic_h = h;
@@ -102,6 +108,7 @@ void make_picture(void) {
     if (S.sandy) homes(S.pic, w, h, N_PIC, S.scene); else memset(S.scene, 0, sizeof *S.scene * N_PIC * 3);
 }
 
+/* ------------------------------------------------------------------ without sand */
 /* paint it sharp (no sand): the bright colour, as strong as the picture is bright */
 void paint_picture(unsigned char *rgba) {
     if (!S.pic) return;

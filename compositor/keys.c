@@ -13,6 +13,8 @@
 #include <strings.h>
 #include <wlr/backend/libinput.h>
 
+/* ------------------------------------------------------------------ lantern.conf's keys */
+/* Super+Ctrl+x into modifiers and a key (Super alone: a tap of the Windows key) */
 static bool parse_combo(const char *combo, struct bind *b) {
     char buf[128]; snprintf(buf, sizeof buf, "%s", combo);
     b->mods = 0; b->sym = XKB_KEY_NoSymbol; b->tap_super = false;
@@ -33,6 +35,7 @@ static bool parse_combo(const char *combo, struct bind *b) {
     return b->sym != XKB_KEY_NoSymbol;
 }
 
+/* the keys section, ready to match */
 void keys_load(Conf *c) {
     free(L.binds); L.binds = NULL; L.nbinds = 0;
     for (int i = 0; i < c->nbinds; i++) {
@@ -55,6 +58,8 @@ void do_cmd(const char *cmd) {
     else run(cmd);
 }
 
+/* ------------------------------------------------------------------ a key pressed */
+/* is MODS+SYM one of the keys? then do it */
 static bool handle_bind(uint32_t mods, xkb_keysym_t sym) {
     xkb_keysym_t lower = xkb_keysym_to_lower(sym);
     for (int i = 0; i < L.nbinds; i++) {
@@ -71,6 +76,7 @@ static bool was_kept(uint32_t code, bool forget) {
     return false;
 }
 
+/* every key: shortcuts first (some only when the menu is down), the rest to the program in front */
 static void keyboard_key(struct wl_listener *l, void *data) {
     struct keyboard *k = wl_container_of(l, k, key);
     struct wlr_keyboard_key_event *ev = data;
@@ -112,6 +118,7 @@ static void keyboard_modifiers(struct wl_listener *l, void *data) {
     wlr_seat_keyboard_notify_modifiers(L.seat, &k->wlr->modifiers);
 }
 
+/* ------------------------------------------------------------------ keyboards coming and going */
 static void keyboard_destroy(struct wl_listener *l, void *data) {
     struct keyboard *k = wl_container_of(l, k, destroy);
     wl_list_remove(&k->modifiers.link); wl_list_remove(&k->key.link); wl_list_remove(&k->destroy.link);

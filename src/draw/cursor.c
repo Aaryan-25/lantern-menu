@@ -5,6 +5,7 @@
 #include "state.h"
 #include <math.h>
 
+/* the carved diamond: a filled square on its point, centre CX,CY, radius R (into RGBA or GRAY) */
 void diamond(unsigned char *rgba, float *gray, int W, int H, float cx, float cy, float r, RGB c) {
     for (int y = (int) (cy - r); y <= (int) (cy + r); y++) for (int x = (int) (cx - r); x <= (int) (cx + r); x++) {
         if (x < 0 || y < 0 || x >= W || y >= H) continue;

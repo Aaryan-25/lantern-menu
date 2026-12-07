@@ -6,10 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* on battery power right now? */
 static bool on_battery(void) {
     int pct; return SDL_GetPowerInfo(NULL, &pct) == SDL_POWERSTATE_ON_BATTERY;
 }
 
+/* read every look setting into S (colours, sizes, speeds, how much sand); then the fonts and the picture */
 void apply_look(void) {
     S.ink = !strcmp(L("face"), "negative");
     if (S.ink) { S.t_void = hexrgb("#f4f4f1"); S.t_shade = hexrgb("#dadad6"); S.t_mist = hexrgb("#707070"); S.t_text = hexrgb("#202020"); S.t_pale = hexrgb("#000000"); }

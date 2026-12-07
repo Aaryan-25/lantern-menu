@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ------------------------------------------------------------------ helpers */
+/* the screen's box (the middle one) */
 static void output_box(struct wlr_box *box) {
     struct wlr_output *o = wlr_output_layout_get_center_output(L.layout);
     if (o) wlr_output_layout_get_box(L.layout, o, box);
@@ -17,6 +19,7 @@ struct view *front_app(void) {
     return NULL;
 }
 
+/* give the keyboard to SURFACE (NULL: to no one) */
 void keyboard_to(struct wlr_surface *surface) {
     struct wlr_keyboard *kb = wlr_seat_get_keyboard(L.seat);
     if (!surface) { wlr_seat_keyboard_notify_clear_focus(L.seat); return; }
@@ -24,6 +27,8 @@ void keyboard_to(struct wlr_surface *surface) {
     else wlr_seat_keyboard_notify_enter(L.seat, surface, NULL, 0, NULL);
 }
 
+/* ------------------------------------------------------------------ placing windows */
+/* fill the screen (programs are always full screen) */
 static void fit(struct view *v) {
     struct wlr_box box; output_box(&box);
     wlr_scene_node_set_position(&v->tree->node, box.x, box.y);
@@ -36,6 +41,7 @@ void fit_all(void) {
     wl_list_for_each(v, &L.views, link) if (v->mapped) fit(v);
 }
 
+/* V to the front: the only program shown, with the keyboard (unless the menu has it) */
 void focus_app(struct view *v) {
     if (!v || v->is_menu) return;
     struct view *old = front_app();
@@ -50,6 +56,7 @@ void focus_app(struct view *v) {
 }
 
 /* ------------------------------------------------------------------ a window's life */
+/* a window appeared: the menu shows; a program comes to the front */
 static void view_map(struct wl_listener *l, void *data) {
     struct view *v = wl_container_of(l, v, map);
     v->mapped = true;
@@ -59,6 +66,7 @@ static void view_map(struct wl_listener *l, void *data) {
     if (L.menu_up) menu_show(false);                     /* a program just opened: show it */
 }
 
+/* a window went away: the next one comes forward, or the menu with none left */
 static void view_unmap(struct wl_listener *l, void *data) {
     struct view *v = wl_container_of(l, v, unmap);
     v->mapped = false;
@@ -68,6 +76,7 @@ static void view_unmap(struct wl_listener *l, void *data) {
     else menu_call("show");                              /* the last program closed: back to the menu */
 }
 
+/* its first commit: is it the menu (app id lantern-menu)? size it */
 static void view_commit(struct wl_listener *l, void *data) {
     struct view *v = wl_container_of(l, v, commit);
     if (!v->toplevel->base->initial_commit) return;
@@ -93,6 +102,7 @@ static void view_request_fullscreen(struct wl_listener *l, void *data) {   /* it
     if (v->toplevel->base->initialized) wlr_xdg_surface_schedule_configure(v->toplevel->base);
 }
 
+/* a new window: track it */
 static void new_toplevel(struct wl_listener *l, void *data) {
     struct wlr_xdg_toplevel *t = data;
     struct view *v = calloc(1, sizeof *v);
@@ -121,6 +131,7 @@ static void popup_destroy(struct wl_listener *l, void *data) {
     wl_list_remove(&p->commit.link); wl_list_remove(&p->destroy.link);
     free(p);
 }
+/* a popup goes in its window's tree, so it shows (and hides) with it */
 static void new_popup(struct wl_listener *l, void *data) {
     struct wlr_xdg_popup *xp = data;
     struct popup *p = calloc(1, sizeof *p);
@@ -131,6 +142,7 @@ static void new_popup(struct wl_listener *l, void *data) {
     p->destroy.notify = popup_destroy; wl_signal_add(&xp->events.destroy, &p->destroy);
 }
 
+/* ------------------------------------------------------------------ start */
 void windows_init(void) {
     L.xdg_shell = wlr_xdg_shell_create(L.display, 3);
     L.new_toplevel.notify = new_toplevel; wl_signal_add(&L.xdg_shell->events.new_toplevel, &L.new_toplevel);
