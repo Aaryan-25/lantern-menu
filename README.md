@@ -1,6 +1,6 @@
 # lantern-menu
 
-A game-like menu made of sand (a lamp for a cursor, a carved diamond, the moon, dust in the air) and FATE, a
+A game-like menu made of sand (a lamp for a cursor, a carved diamond, the moon, dust in the air) and SETTINGS, a
 settings panel whose tabs, pages and rows all come from one text file, `lantern.conf`. It's one standalone
 program: no desktop of its own needed. It started as the menu of Golem's Lantern desktop.
 
@@ -18,13 +18,13 @@ On older systems, build SDL3 from github.com/libsdl-org/SDL (cmake) first.
 ./lantern-menu                     the menu
 ./lantern-menu --daemon            stay running, hidden: then ./lantern-menu shows it at once
 ./lantern-menu --send hide         tell the running one (show, fate ..., hide, reload, quit)
-./lantern-menu fate WEAVE / Sound  straight to a page of FATE
+./lantern-menu settings DEVICE / Sound  straight to a page of SETTINGS
 ./lantern-menu --check             every mistake in lantern.conf, with its line
 ./lantern-menu --set Volume 40     change a row without opening anything
 make install                       to /usr/local (PREFIX=... to change)
 ```
 Bind a key (the Windows key, say) to `lantern-menu` in your desktop's keyboard settings. Turn on
-**MIMIC → Starting → Start with my computer** and it starts hidden at log-in, so the key opens it at once.
+**APPEARANCE → Starting → Start with my computer** and it starts hidden at log-in, so the key opens it at once.
 Keys, the mouse (hover, click, right click for back, the wheel) and **B** to turn the paper over
 (black ↔ white) all work everywhere. **CONTINUE** lists your open programs on X11 desktops with `wmctrl`.
 
@@ -33,7 +33,7 @@ events (an alert, a notification, a row failing), on a timer, by a `watch` (a co
 charger, the network), by any row's command, or from outside with `lantern-menu --send`. The picture on the right
 can be a script: what it prints (a picture's path, or words) is drawn there.
 
-FATE pages can have **sub-pages** (go deeper with →, back with Esc), **sections**, **notes**, **meters** and
+SETTINGS pages can have **sub-pages** (go deeper with →, back with Esc), **sections**, **notes**, **meters** and
 **tables**, and any row can have a `details` command whose output shows in the pane on the right.
 
 The first run copies `lantern.conf` to `~/.config/shadow/lantern.conf`. Change that copy: saved changes show
@@ -66,8 +66,8 @@ src/
 ├── conf.c, conf.h  reads lantern.conf; a broken line becomes a MISTAKES row, never a crash
 ├── screens/        WHAT to show: each paints a picture in memory
 │   ├── menu.c      the menu and SLUMBER
-│   ├── panel.c     FATE: what it does (tabs, pages, sub-pages, rows, applying)
-│   ├── panel_draw.c  FATE: how it looks (the rows, the pane on the right)
+│   ├── panel.c     SETTINGS: what it does (tabs, pages, sub-pages, rows, applying)
+│   ├── panel_draw.c  SETTINGS: how it looks (the rows, the pane on the right)
 │   ├── info.c      the guide reader
 │   ├── picture.c   the picture on the right (moon, an image, or a script's picture)
 │   └── alert.c     red alert
@@ -90,7 +90,7 @@ It starts lantern-menu itself and gives it what it can't have elsewhere:
 - **keys from anywhere** (`keys` in lantern.conf): a tap of the Windows key opens the menu, Super+I turns the paper
   over, Super+Q closes the program in front, and any key can run a command
 - **CONTINUE** for every program, not only X11 ones
-- **the idle screen**: the menu comes up after so many minutes with nothing pressed (MIMIC → Animations)
+- **the idle screen**: the menu comes up after so many minutes with nothing pressed (APPEARANCE → Animations)
 - **`start`** commands, run once when it starts
 
 It needs **wlroots 0.19** (Arch `wlroots0.19`, Fedora 42+ `wlroots-devel`, Ubuntu 26.04+ `libwlroots-0.19-dev`;
@@ -98,7 +98,7 @@ elsewhere build it from its source with `-Dxwayland=disabled`). `make` builds `l
 0.19 and skips it when it doesn't. Programs that only speak X11 don't open on it (there's no XWayland).
 
 ## Admin rows without a password
-Rows marked `admin` run as the system. After `sudo make install`, open **MIMIC → Starting**, type your password
+Rows marked `admin` run as the system. After `sudo make install`, open **APPEARANCE → Starting**, type your password
 once into **Approve admin rows** and press Enter. From then on those rows run without asking. Your password
 isn't saved: approving copies the admin rows' commands into `/etc/lantern-menu/admin.conf` (root's) and adds
 one sudo rule that lets you run only `lantern-admin`, which runs only those copies. A value from a row is always
@@ -109,7 +109,7 @@ put in quoted, so it can't become a command. Change an admin row, and it stops u
 It picks by itself. When the graphics chip offers OpenGL ES 3.0 (any PC from about 2011, a Pi 4/5), you get
 sand: less of it on a small screen (under 600 lines) or on battery, and less again if frames run slow. When
 it doesn't (an older Pi, a computer with no graphics driver), it draws **plain**: the same screens and keys,
-sharp words, a glowing lamp, no sand. Force plain with `drawing plain` in the look (MIMIC → Animations →
+sharp words, a glowing lamp, no sand. Force plain with `drawing plain` in the look (APPEARANCE → Animations →
 Drawing) or `LANTERN_DRAW=plain ./lantern-menu`.
 
 ## Where to change what
@@ -125,8 +125,8 @@ Every file starts with what it does, and is cut into blocks by lines like
 | the lamp's movement, the diamond | `src/draw/cursor.c` |
 | letters, wrapping, scrolling labels | `src/draw/text.c` |
 | the menu's layout, CONTINUE | `src/screens/menu.c` |
-| what FATE does (moving, applying, reading rows) | `src/screens/panel.c` |
-| how FATE looks (rows, the pane, the breadcrumb) | `src/screens/panel_draw.c` |
+| what SETTINGS does (moving, applying, reading rows) | `src/screens/panel.c` |
+| how SETTINGS looks (rows, the pane, the breadcrumb) | `src/screens/panel_draw.c` |
 | the picture on the right | `src/screens/picture.c` |
 | notifications, the red alert | `src/screens/alert.c` |
 | effects (flip, ring …), events, watches | `src/effects.c` |
@@ -144,4 +144,4 @@ DejaVu Serif Bold.
 ## Quick checks
 `make check SDL_INCLUDE=path/to/SDL/include` compiles every file without linking.
 `LANTERN_SHOT=out.ppm LANTERN_SIZE=1280x720 ./lantern-menu` draws for 4 seconds, saves the screen, and quits
-(`LANTERN_SHOT_THEN="fate WEAVE / Sound"` adds a second picture).
+(`LANTERN_SHOT_THEN="settings DEVICE / Sound"` adds a second picture).

@@ -1,17 +1,17 @@
 # lantern.conf reference
 
-`~/.config/shadow/lantern.conf` is the whole program: the menu's words, the look, and FATE's tabs, pages and rows.
+`~/.config/shadow/lantern.conf` is the whole program: the menu's words, the look, and SETTINGS's tabs, pages and rows.
 Save it and lantern-menu redraws itself at once, wherever you are in it. `lantern-menu --check` lists every mistake with its line. A mistake never stops it: the rest still works, and a
 **MISTAKES** tab (in red) shows what's wrong.
 
 ## The shape
 ```
-look                        the look (MIMIC writes here too)
+look                        the look (APPEARANCE writes here too)
   face   shadow
 menu                        the menu's words and what each does
-  word   FATE  panel
+  word   SETTINGS  panel
 include  lantern.d/*.conf      more files, read as if they were written here
-tab WEAVE                   a big word along the top
+tab DEVICE                   a big word along the top
   page Sound                a page inside it
     about  Volume and mute.
     choice Volume           a row: its kind, then its name
@@ -24,7 +24,7 @@ tab WEAVE                   a big word along the top
 - The **first word** of each line says what it is. Indentation is only for reading.
 - `#` starts a note when it stands alone: `# like this`. `#1c1c1c`, `a#b` and quoted `"#"` are not notes.
 - Tabs and pages appear in the order written. The same tab name in two places (or two files) is one tab.
-- **MIMIC** (the look) is always added after WEAVE, or at the end if there's no WEAVE.
+- **APPEARANCE** (the look) is always added after the file's own tabs (a file tab named APPEARANCE gets the look pages after its own), then **PROBLEMS** when something in the file is wrong.
 
 ## Rows
 | Kind | Shows | ←→ | Enter | Needs |
@@ -70,14 +70,14 @@ its error is shown in red. A read may take 8 seconds, a change 60, then it's sto
 Under `look`, one line per setting: `face`, `drawing` (auto, plain), `animations`, `drift`, `dust`, `transitions`, `transition_speed`,
 `lamp`, `lamp_size`, `lamp_glow`, `lamp_speed`, `ring`, `shine`, `diamond`, `picture`, `idle`, `waking`,
 `night_light`, `sounds`, `sound_volume`, `red_alert`, `smoothness`, `font`, `font_size`, and the colours
-`void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The MIMIC tab lists every choice. `transitions` is everywhere, tabs or off. `picture` is `moon`, the path of
+`void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The APPEARANCE tab lists every choice. `transitions` is everywhere, tabs or off. `picture` is `moon`, the path of
 a PNG or JPEG, or `run COMMAND`: a script, run each time the menu opens (and every `picture_every` seconds),
 that prints a picture's path, or any lines of words, which are drawn as the picture.
 
 ## The menu
 ```
 menu                         the main menu
-  word  FATE      panel      open FATE (or: panel WEAVE / Sound)
+  word  SETTINGS      panel      open SETTINGS (or: panel DEVICE / Sound)
   word  INFO      info       the guide reader (or: info /some/folder)
   word  SLUMBER   menu SLUMBER
   word  CLOSE     quit
@@ -111,7 +111,7 @@ tab MINE
       set    echo {value} > ~/.backups-keep
       choices 3 7 14 30
 ```
-A row that opens another page: `link Battery settings` + `to WEAVE / Battery`.
+A row that opens another page: `link Battery settings` + `to DEVICE / Battery`.
 
 ## Effects and events
 An effect is a word (or several, split by `;`): `flip` (turn the paper over), `ring` (a ring rolls out of the
@@ -134,7 +134,7 @@ is what it printed). From anywhere: `lantern-menu --send "notify Done; ring"`, s
 
 ## Sub-pages
 ```
-tab WEAVE
+tab DEVICE
   page Wi-Fi
     toggle  Wi-Fi
       ...
@@ -144,7 +144,7 @@ tab WEAVE
 ```
 `page PARENT / NAME` is a page inside another: it isn't in the list on the left; its parent gets a row with
 its name and › that opens it (unless the parent already has a `link` to it). A line above the rows shows where
-you are (WEAVE › Wi-Fi › Networks nearby), and Esc (or ←) goes back up to the parent.
+you are (DEVICE › Wi-Fi › Networks nearby), and Esc (or ←) goes back up to the parent.
 
 ## The pane on the right
 On a wide screen, the chosen row's name, its `help`, its whole value (when it's too long for the row) and what
@@ -153,3 +153,20 @@ its `details` command prints show on the right. On a narrow screen the help show
 ## Splitting it up
 `include ~/.config/shadow/lantern.d/*.conf` reads every file there, in name order, as if written in place. A tab
 can live in its own file and be shared like a mod.
+
+## More row lines
+
+| Line | On | What it does |
+| --- | --- | --- |
+| `confirm` | row or live page | Enter asks "Press Enter again to …" first (restart, remove, delete) |
+| `timeout N` | row | stop the command after N seconds (1 to 7200; default 30, 120 for admin) |
+| `admin` | row or live page | `set`/`run` (or the page's `do`) run as the system through lantern-admin |
+| `admin all` | row | `read` and `details` run as the system too |
+| `logout` | menu word | leave: ends the Lantern desktop, or quits the menu elsewhere |
+
+In the look, `keyboard_layout us,in` sets the Lantern desktop's keyboard layouts (Alt+Shift switches when
+there are two or more). The desktop also lets night-light programs such as wlsunset change the screen's colours.
+
+An admin command that takes a value must check it before using it: once approved, any program running as you
+could call it with any value. See `configs/void-asus.conf` for the patterns (a `case` list of allowed values,
+names without `-` at the start, `/` or `..`).

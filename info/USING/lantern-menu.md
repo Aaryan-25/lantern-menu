@@ -1,6 +1,6 @@
 # Using lantern-menu
 
-lantern-menu is a game-like menu made of sand, with a settings panel called FATE. Both are drawn from one
+lantern-menu is a game-like menu made of sand, with a settings panel called SETTINGS. Both are drawn from one
 text file, `~/.config/shadow/lantern.conf`. The program knows nothing about Wi-Fi or sound: every value comes
 from a command, and every change runs one. So anything a command can do can be a row.
 
@@ -20,7 +20,7 @@ Big words on the left, the moon on the right. A lamp glows beside the chosen wor
 Move it and the lamp follows. Hover a word or row to choose it, click to do it (a choice is picked and
 applied, a slider is set where you click), right click goes back, the wheel moves up and down.
 
-## FATE
+## SETTINGS
 Across the top: the tabs. Left: the tab's pages. Right: the page's rows. Bottom: what the chosen row does.
 
 | Key | Does |
@@ -35,7 +35,7 @@ Across the top: the tabs. Left: the tab's pages. Right: the page's rows. Bottom:
 The picked value is bright; the one in force now is underlined. If a command fails, its error shows at the
 bottom in red and the row keeps its value.
 
-## MIMIC: the look
+## APPEARANCE: the look
 Always there. Face (shadow or negative), colours, night light, animations (auto, ultra-light, light, high),
 drift, dust, transitions, the lamp, the diamond, the picture on the right, text size, sounds. Changes are saved
 in lantern.conf under `look`.
