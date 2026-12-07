@@ -50,7 +50,7 @@ void make_picture(void) {
     int pw = 0, ph = 0; float *pic = NULL;
     if (!strncmp(src, "run ", 4)) {                           /* a script that says which picture */
         char *out = NULL;
-        if (run_cmd(src + 4, false, 8, NULL, &out)) { char first[512] = ""; sscanf(out, "%511[^\n]", first); pic = from_file(first, bw, bh, &pw, &ph); }
+        if (run_cmd(src + 4, false, false, 8, NULL, &out)) { char first[512] = ""; sscanf(out, "%511[^\n]", first); pic = from_file(first, bw, bh, &pw, &ph); }
         free(out);
     } else if (strcmp(src, "moon")) pic = from_file(src, bw, bh, &pw, &ph);
     if (!pic) { pw = ph = bw < bh ? bw : bh; pic = moon(pw); }   /* the moon, also when the file or script fails */

@@ -40,6 +40,7 @@ src/
 ├── mouse.c         the mouse: screens note their clickable spots, this finds the one under the pointer
 ├── yinyang.c       B: turn the paper over (shadow ↔ negative), with a fade
 ├── daemon.c        staying in the background; --send; showing and hiding the window
+├── admin/lantern-admin.c   the helper for admin rows without a password (its own small program)
 ├── look.c          the `look` settings → colours, sizes, speeds
 ├── commands.c      the only place that runs other programs (in threads, with time limits)
 ├── sound.c         the soft move / choose tones
@@ -58,6 +59,14 @@ src/
 ```
 Three rules keep bugs easy to find: screens never touch the GPU; only `commands.c` runs programs; only
 `keys.c` reads keys (and `mouse.c` the mouse). `look.c` decides how much sand; `main.c` decides sand or plain at start.
+
+## Admin rows without a password
+Rows marked `admin` run as the system. After `sudo make install`, open **MIMIC → Starting**, type your password
+once into **Approve admin rows** and press Enter. From then on those rows run without asking. Your password
+isn't saved: approving copies the admin rows' commands into `/etc/lantern-menu/admin.conf` (root's) and adds
+one sudo rule that lets you run only `lantern-admin`, which runs only those copies. A value from a row is always
+put in quoted, so it can't become a command. Change an admin row, and it stops until you approve again.
+**Ask for a password again** undoes it all.
 
 ## Sand or plain
 It picks by itself. When the graphics chip offers OpenGL ES 3.0 (any PC from about 2011, a Pi 4/5), you get

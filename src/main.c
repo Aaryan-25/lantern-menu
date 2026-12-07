@@ -85,7 +85,7 @@ static void tick(void) {
     if (S.mode == M_PANEL) { Page *p = cur_page(); for (int i = 0; p && i < p->nrows; i++) { Live *lv = live(&p->rows[i]); if (p->rows[i].every > 0 && lv->next_read > 0 && t >= lv->next_read && !lv->reading) read_row(&p->rows[i]); } }
     for (int c = 0; c < S.conf->ncorners && c < 8; c++) {
         Corner *cn = &S.conf->corners[c];
-        if (t >= S.corner_next[cn->corner]) { S.corner_next[cn->corner] = t + (cn->every > 0 ? cn->every : 3600); job(E_CORNER, cn->corner, cn->cmd, false, 8, NULL); }
+        if (t >= S.corner_next[cn->corner]) { S.corner_next[cn->corner] = t + (cn->every > 0 ? cn->every : 3600); job(E_CORNER, cn->corner, cn->cmd, false, false, 8, NULL); }
     }
     /* a long label is sliding: paint again, 30 times a second */
     static double last_slide;
@@ -203,10 +203,11 @@ static int command_line(int argc, char **argv) {             /* returns -1 to go
         Conf *c = conf_load(conf_path()); Row *r = find_row(c, argv[2]);
         if (!r) { fprintf(stderr, "no row called %s\n", argv[2]); return 1; }
         char *out = NULL; bool ok;
-        if (!strcmp(argv[1], "--get")) ok = r->read ? run_cmd(r->read, r->admin, 8, NULL, &out) : (out = strdup("this row has no read command"), false);
+        if (!strcmp(argv[1], "--get")) ok = r->read ? run_cmd(r->read, r->admin, false, 8, NULL, &out) : (out = strdup("this row has no read command"), false);
         else { if (argc < 4 && r->kind != K_ACTION) { fprintf(stderr, "--set ROW VALUE\n"); return 2; }
-               char *cmd = r->kind == K_ACTION ? strdup(r->run) : fill(r->set, argv[3], r->secret);
-               ok = run_cmd(cmd, r->admin, 60, argc > 3 ? argv[3] : "", &out); free(cmd); }
+               const char *cmd = r->kind == K_ACTION ? r->run : r->set;
+               ok = run_cmd(cmd, r->admin, r->secret, 60, argc > 3 ? argv[3] : "", &out); }
+        if (out) { size_t n = strlen(out); while (n && out[n - 1] == '\n') out[--n] = 0; }
         printf("%s\n", out ? out : ""); return ok ? 0 : 1;
     }
     if (argc > 2 && !strcmp(argv[1], "--look")) {            /* one look setting: print it, or change it (a running menu redraws) */
@@ -242,7 +243,10 @@ static int command_line(int argc, char **argv) {             /* returns -1 to go
 /* ------------------------------------------------------------------ start, then the loop */
 int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
-    char self[700]; snprintf(self, sizeof self, "%slantern-menu", base_dir()); setenv("LANTERN_SELF", self, 1);   /* for rows */
+    char self[700]; snprintf(self, sizeof self, "%slantern-menu", base_dir()); setenv("LANTERN_SELF", self, 1);   /* for rows: */
+    char adm[700]; snprintf(adm, sizeof adm, "%slantern-admin", base_dir());       /* this program, lantern-admin, */
+    setenv("LANTERN_ADMIN", access("/usr/local/bin/lantern-admin", X_OK) == 0 ? "/usr/local/bin/lantern-admin" : adm, 1);
+    setenv("LANTERN_CONF_PATH", conf_path(), 1);                                      /* and lantern.conf */
     int done = command_line(argc, argv);
     if (done >= 0) return done;
     int first = 1;

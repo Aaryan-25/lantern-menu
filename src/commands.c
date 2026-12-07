@@ -27,24 +27,55 @@ Ev *take_events(void) {
     return q;
 }
 
-/* run sh -c CMD (as admin with sudo -n / doas -n when asked), with a time limit; returns its output */
-bool run_cmd(const char *cmd, bool admin, int timeout, const char *value, char **out) {
-    int fd[2];
-    if (pipe(fd) < 0) { *out = strdup("can't start it"); return false; }
+/* Admin commands: when they've been approved (lantern-admin --approve), they go through lantern-admin, which runs
+   only approved commands, with no password. Otherwise through sudo -n / doas -n, which works only where no
+   password is asked. Returns the helper's path, or NULL when nothing is approved. */
+static const char *admin_helper(void) {
+    static char helper[512];
+    FILE *f = fopen("/etc/lantern-menu/admin.conf", "r"); if (!f) return NULL;
+    char line[600] = ""; bool ok = fgets(line, sizeof line, f) && sscanf(line, "# helper %511s", helper) == 1;
+    fclose(f);
+    return ok ? helper : NULL;
+}
+static bool approved(unsigned long long h) {
+    FILE *f = fopen("/etc/lantern-menu/admin.conf", "r"); if (!f) return false;
+    char line[4096], want[20]; snprintf(want, sizeof want, "%016llx ", h);
+    bool yes = false;
+    while (!yes && fgets(line, sizeof line, f)) if (!strncmp(line, want, 17)) yes = true;
+    fclose(f);
+    return yes;
+}
+
+/* run sh -c CMD, with VALUE put in place of {value} (quoted, or as "$FATE_VALUE" when secret), with a time limit;
+   as the system when admin (see above). Returns what it printed. */
+bool run_cmd(const char *cmd, bool admin, bool secret, int timeout, const char *value, char **out) {
+    const char *helper = admin && geteuid() != 0 ? admin_helper() : NULL;
+    unsigned long long h = cmd_hash(cmd);
+    if (helper && !approved(h)) { *out = strdup("this admin row changed since it was approved: approve again in MIMIC → Starting"); return false; }
+    char *full = fill(cmd, value ? value : "", secret);
+    int fd[2], in[2];
+    if (pipe(fd) < 0 || pipe(in) < 0) { free(full); *out = strdup("can't start it"); return false; }
     pid_t p = fork();
     if (p == 0) {
         dup2(fd[1], 1); dup2(fd[1], 2); close(fd[0]); close(fd[1]);
+        dup2(in[0], 0); close(in[0]); close(in[1]);
         setenv("FATE_VALUE", value ? value : "", 1); setenv("LANTERN_VALUE", value ? value : "", 1);
         signal(SIGPIPE, SIG_DFL);
-        if (admin && geteuid() != 0) {
+        if (helper) {
+            char hs[20]; snprintf(hs, sizeof hs, "%016llx", h);
+            execlp("sudo", "sudo", "-n", helper, "run", hs, (char *) NULL);
+        } else if (admin && geteuid() != 0) {
             if (access("/usr/bin/doas", X_OK) == 0 || access("/usr/local/bin/doas", X_OK) == 0)
-                execlp("doas", "doas", "-n", "sh", "-c", cmd, (char *) NULL);
-            execlp("sudo", "sudo", "-n", "--preserve-env=FATE_VALUE,LANTERN_VALUE", "sh", "-c", cmd, (char *) NULL);
+                execlp("doas", "doas", "-n", "sh", "-c", full, (char *) NULL);
+            execlp("sudo", "sudo", "-n", "--preserve-env=FATE_VALUE,LANTERN_VALUE", "sh", "-c", full, (char *) NULL);
         }
-        execl("/bin/sh", "sh", "-c", cmd, (char *) NULL);
+        execl("/bin/sh", "sh", "-c", full, (char *) NULL);
         _exit(127);
     }
-    close(fd[1]);
+    free(full);
+    close(fd[1]); close(in[0]);
+    if (helper && value) { ssize_t w = write(in[1], value, strlen(value)); (void) w; }   /* the helper reads the value here */
+    close(in[1]);
     size_t cap = 4096, len = 0; char *buf = malloc(cap);
     double end = now() + timeout; bool timed = false;
     for (;;) {
@@ -74,18 +105,18 @@ bool run_cmd(const char *cmd, bool admin, int timeout, const char *value, char *
     return true;
 }
 
-typedef struct { int idx, kind; char *cmd; bool admin; int timeout; char *value; } Job;
+typedef struct { int idx, kind; char *cmd; bool admin, secret; int timeout; char *value; } Job;
 static void *job_main(void *a) {
     Job *j = a; char *out = NULL;
-    bool ok = run_cmd(j->cmd, j->admin, j->timeout, j->value, &out);
+    bool ok = run_cmd(j->cmd, j->admin, j->secret, j->timeout, j->value, &out);
     post(j->kind, j->idx, ok, out);
     free(j->cmd); free(j->value); free(j);
     return NULL;
 }
 
-void job(int kind, int idx, const char *cmd, bool admin, int timeout, const char *value) {
+void job(int kind, int idx, const char *cmd, bool admin, bool secret, int timeout, const char *value) {
     Job *j = calloc(1, sizeof *j);
-    j->kind = kind; j->idx = idx; j->cmd = strdup(cmd); j->admin = admin; j->timeout = timeout; j->value = value ? strdup(value) : NULL;
+    j->kind = kind; j->idx = idx; j->cmd = strdup(cmd); j->admin = admin; j->secret = secret; j->timeout = timeout; j->value = value ? strdup(value) : NULL;
     pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     if (pthread_create(&t, &at, job_main, j)) { free(j->cmd); free(j->value); free(j); }
     pthread_attr_destroy(&at);

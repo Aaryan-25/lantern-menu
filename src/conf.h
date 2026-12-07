@@ -51,4 +51,5 @@ Menu *conf_menu(Conf *c, const char *name);
 bool is_on(const char *s);
 bool number(const char *s, double *out);
 char *fill(const char *cmd, const char *value, bool secret);   /* malloc'd */
+unsigned long long cmd_hash(const char *cmd);                  /* names an admin command (lantern-admin) */
 #endif

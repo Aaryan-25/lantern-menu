@@ -429,3 +429,10 @@ char *fill(const char *cmd, const char *value, bool secret) {
     *o = 0;
     return out;
 }
+
+/* FNV-1a: a short stable name for a command, so lantern-admin can find an approved one */
+unsigned long long cmd_hash(const char *cmd) {
+    unsigned long long h = 1469598103934665603ULL;
+    for (const unsigned char *p = (const unsigned char *) cmd; *p; p++) { h ^= *p; h *= 1099511628211ULL; }
+    return h;
+}

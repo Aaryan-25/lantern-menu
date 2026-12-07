@@ -123,8 +123,8 @@ void command(const char *cmd);
 void restyle(void);                          /* show the open screen again after the look changed */               /* show | slumber | fate [TAB [/ PAGE]] | info | alert TEXT | reload | hide */
 
 /* commands.c */
-bool run_cmd(const char *cmd, bool admin, int timeout, const char *value, char **out);
-void job(int kind, int idx, const char *cmd, bool admin, int timeout, const char *value);   /* in a thread */
+bool run_cmd(const char *cmd, bool admin, bool secret, int timeout, const char *value, char **out);   /* fills {value} */
+void job(int kind, int idx, const char *cmd, bool admin, bool secret, int timeout, const char *value);   /* in a thread */
 void launch(const char *cmd);                /* start it and forget it */
 Ev *take_events(void);                       /* the commands that finished since last time */
 void post_command(char *words);              /* words from outside (daemon.c), done on the next frame */

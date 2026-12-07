@@ -134,13 +134,13 @@ void read_row(Row *r) {
     if (r->look_key) { setstr(&lv->value, L(r->look_key)); if (!lv->touched) setstr(&lv->pick, lv->value); return; }
     if (!r->read || lv->reading) return;
     lv->reading = true;
-    job(E_VALUE, r->idx, r->read, r->admin, 8, NULL);
+    job(E_VALUE, r->idx, r->read, r->admin, false, 8, NULL);
 }
 /* a live page: its rows come from a command (lines: KIND|label|value|action|help; KIND row, ask, secret, sure, text) */
 void load_live_page(Page *p) {
     if (!p->rows_cmd) return;
     for (int t = 0; t < S.ntabs; t++) for (int k = 0; k < S.tabs[t].npages; k++) if (&S.tabs[t].pages[k] == p)
-        job(E_ROWS, t * 1000 + k, p->rows_cmd, false, 15, NULL);
+        job(E_ROWS, t * 1000 + k, p->rows_cmd, false, false, 15, NULL);
 }
 void got_rows(int code, bool ok, char *out) {
     int t = code / 1000, k = code % 1000;
@@ -258,15 +258,14 @@ void apply_row(Row *r) {
         char full[2048]; const char *typed = lv->pick && r->kind == K_TEXT ? lv->pick : "";
         snprintf(full, sizeof full, "PANEL_INPUT=\"$FATE_VALUE\" %s", cmd);
         setstr(&lv->msg, "…"); lv->err = false;
-        job(E_APPLIED, r->idx, full, false, 120, typed);
+        job(E_APPLIED, r->idx, full, false, false, 120, typed);
         free(cmd); S.dirty = true;
         return;
     }
     char v[512]; value_out(r, lv, v, sizeof v);
-    char *cmd = r->kind == K_ACTION ? strdup(r->run) : fill(r->set, v, r->secret);
+    const char *cmd = r->kind == K_ACTION ? r->run : r->set;           /* {value} is filled in by run_cmd */
     setstr(&lv->msg, "…"); lv->err = false;
-    job(E_APPLIED, r->idx, cmd, r->admin, 60, v);
-    free(cmd);
+    job(E_APPLIED, r->idx, cmd, r->admin, r->secret, 60, v);
     S.dirty = true;
 }
 
