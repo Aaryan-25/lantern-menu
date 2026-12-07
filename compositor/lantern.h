@@ -67,6 +67,7 @@ struct lantern {
     bool menu_up;
     struct bind *binds; int nbinds;             /* from lantern.conf's keys */
     bool super_alone;                           /* the Windows key went down and nothing else since */
+    char kb_layout[64];                         /* the look's keyboard_layout ("" : $XKB_DEFAULT_LAYOUT, else us) */
     int idle_minutes;                           /* the look's idle_screen: show the menu after this long (0 never) */
     struct wl_event_source *idle_timer;
     int next_id;
@@ -98,6 +99,7 @@ void keys_init(void);
 void keys_load(Conf *c);
 void new_keyboard(struct wlr_input_device *dev);
 void do_cmd(const char *cmd);                   /* a key's WHAT: one of lantern's words, or a command to run */
+void keyboards_relayout(void);                  /* the layout changed: every keyboard gets it */
 
 /* pointer.c */
 void pointer_init(void);

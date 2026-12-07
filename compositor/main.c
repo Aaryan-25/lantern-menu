@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_gamma_control_v1.h>
 #include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_xdg_output_v1.h>
@@ -35,6 +36,9 @@ void run(const char *cmd) {
 void load_conf(bool run_start) {
     Conf *c = conf_load(conf_path());
     keys_load(c);
+    const char *layout = conf_look(c, "keyboard_layout");   /* the keyboard layout: for every keyboard, now and to come */
+    snprintf(L.kb_layout, sizeof L.kb_layout, "%s", strcmp(layout, "default") ? layout : "");
+    keyboards_relayout();
     const char *idle = conf_look(c, "idle_screen");
     L.idle_minutes = strcmp(idle, "off") ? atoi(idle) : 0;
     idle_poke();
@@ -79,7 +83,8 @@ int main(int argc, char **argv) {
     L.top = wlr_scene_tree_create(&L.scene->tree);
     L.seat = wlr_seat_create(L.display, "seat0");
     L.idle = wlr_idle_notifier_v1_create(L.display);
-    wlr_screencopy_manager_v1_create(L.display);
+    wlr_screencopy_manager_v1_create(L.display);            /* screenshots (grim) */
+    wlr_scene_set_gamma_control_manager_v1(L.scene, wlr_gamma_control_manager_v1_create(L.display));   /* night light (wlsunset, gammastep) */
     wlr_xdg_output_manager_v1_create(L.display, L.layout);
     screens_init();
     windows_init();

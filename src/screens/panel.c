@@ -29,12 +29,12 @@ static void add_row(Page *p, int kind, const char *label, const char *help, cons
 /* S.tabs: the file's tabs, MIMIC (built in, or after the file's own MIMIC pages), MISTAKES; every row gets a live state */
 static void build_tabs(void) {
     static const char *groups[][12] = {
-        { "Face and colour", "face", "night_light", "red_alert", "void", "shade", "mist", "text", "pale", NULL },
+        { "Theme and colours", "face", "night_light", "red_alert", "void", "shade", "mist", "text", "pale", NULL },
         { "Animations", "drawing", "animations", "drift", "dust", "transitions", "transition_speed", "smoothness", "waking", "idle", "idle_screen", NULL },
         { "Cursor", "lamp", "lamp_size", "lamp_glow", "lamp_speed", "ring", "shine", "diamond", NULL },
         { "Text", "font", "font_size", NULL },
-        { "Start picture", "picture", "picture_every", NULL },
-        { "Keys", "back_key", "close_key", NULL },
+        { "Picture", "picture", "picture_every", NULL },
+        { "Keys", "back_key", "close_key", "keyboard_layout", NULL },
         { "Sounds", "sounds", "sound_volume", NULL },
     };
     /* (the MIMIC and MISTAKES tabs are rebuilt each time) */
@@ -42,13 +42,13 @@ static void build_tabs(void) {
     free(S.mimic.pages); memset(&S.mimic, 0, sizeof S.mimic);
     for (int p = 0; p < S.mistakes.npages; p++) { for (int i = 0; i < S.mistakes.pages[p].nrows; i++) free(S.mistakes.pages[p].rows[i].help); free(S.mistakes.pages[p].rows); }
     free(S.mistakes.pages); memset(&S.mistakes, 0, sizeof S.mistakes);
-    strcpy(S.mimic.name, "MIMIC"); S.mimic.builtin = true;
+    strcpy(S.mimic.name, "APPEARANCE"); S.mimic.builtin = true;
     int ng = sizeof groups / sizeof groups[0];
     S.mimic.pages = calloc(ng, sizeof *S.mimic.pages); S.mimic.npages = ng;
     for (int g = 0; g < ng; g++) {
         Page *p = &S.mimic.pages[g];
         snprintf(p->name, sizeof p->name, "%s", groups[g][0]);
-        snprintf(p->about, sizeof p->about, "Lantern's own look. Saved in lantern.conf under `look`.");
+        snprintf(p->about, sizeof p->about, "How Lantern looks and behaves. Saved in lantern.conf under `look`.");
         for (int k = 1; groups[g][k]; k++) {
             int li = look_index(groups[g][k]);
             add_row(p, look_free(groups[g][k]) ? K_TEXT : K_CHOICE, LOOK[li].label, LOOK[li].help, LOOK[li].key);
@@ -57,7 +57,7 @@ static void build_tabs(void) {
         }
     }
     if (S.conf->nerrors) {
-        strcpy(S.mistakes.name, "MISTAKES"); S.mistakes.builtin = true;
+        strcpy(S.mistakes.name, "PROBLEMS"); S.mistakes.builtin = true;
         S.mistakes.pages = calloc(1, sizeof *S.mistakes.pages); S.mistakes.npages = 1;
         Page *p = &S.mistakes.pages[0];
         strcpy(p->name, "In lantern.conf");
@@ -73,7 +73,8 @@ static void build_tabs(void) {
        of that tab's own page list (so a live page there is changed in one place); the conf's page count stays its own,
        so freeing the conf frees only its own pages' rows, and the built-in ones stay S.mimic's */
     int own = -1;
-    for (int i = 0; i < S.conf->ntabs; i++) if (!strcasecmp(S.conf->tabs[i].name, "MIMIC")) own = i;
+    for (int i = 0; i < S.conf->ntabs; i++)                    /* (MIMIC: its old name) */
+        if (!strcasecmp(S.conf->tabs[i].name, "APPEARANCE") || !strcasecmp(S.conf->tabs[i].name, "MIMIC")) own = i;
     S.ntabs = S.conf->ntabs + (own < 0 ? 1 : 0) + (S.conf->nerrors ? 1 : 0);
     S.tabs = calloc(S.ntabs, sizeof *S.tabs);
     int k = 0;
@@ -87,10 +88,8 @@ static void build_tabs(void) {
             k++;
         }
     } else {
-        int at = S.conf->ntabs;                               /* MIMIC goes after WEAVE, or at the end */
-        for (int i = 0; i < S.conf->ntabs; i++) if (!strcasecmp(S.conf->tabs[i].name, "WEAVE")) at = i + 1;
-        for (int i = 0; i < S.conf->ntabs; i++) { if (i == at) S.tabs[k++] = S.mimic; S.tabs[k++] = S.conf->tabs[i]; }
-        if (at == S.conf->ntabs) S.tabs[k++] = S.mimic;
+        for (int i = 0; i < S.conf->ntabs; i++) S.tabs[k++] = S.conf->tabs[i];   /* the file's tabs, then APPEARANCE */
+        S.tabs[k++] = S.mimic;
     }
     if (S.conf->nerrors) S.tabs[k++] = S.mistakes;
     /* every row gets its live state */
@@ -151,7 +150,7 @@ void read_row(Row *r) {
     if (r->look_key) { setstr(&lv->value, L(r->look_key)); if (!lv->touched) setstr(&lv->pick, lv->value); return; }
     if (!r->read || lv->reading) return;
     lv->reading = true;
-    job(E_VALUE, r->idx, r->read, r->admin, false, 8, NULL);
+    job(E_VALUE, r->idx, r->read, r->admin_read, false, r->timeout ? r->timeout : 8, NULL);
 }
 /* a live page: its rows come from a command (lines: KIND|label|value|action|help; KIND row, ask, secret, sure, text) */
 void load_live_page(Page *p) {
@@ -226,7 +225,7 @@ Row *row_by_idx(int idx) {
 void page_change(bool first, bool tab) {
     refresh_page();
     unsigned char *img = panel_picture();
-    if (S.trans && (S.trans_mode == 2 || first || tab)) {      /* "tabs": sand only into FATE and between tabs */
+    if (S.trans && (S.trans_mode == 2 || first || tab)) {      /* "tabs": sand only into Settings and between tabs */
         int w = S.W / 2, h = S.H / 2;
         float *g = malloc(sizeof *g * w * h);
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -282,6 +281,16 @@ void value_out(Row *r, Live *lv, char *buf, int n) {
 void apply_row(Row *r) {
     if (!r || !row_selectable(r)) return;                     /* a section, note or table does nothing */
     Live *lv = live(r);
+    Page *pg = cur_page();
+    bool confirm = r->confirm || (pg && pg->rows_cmd && pg->confirm && r->action[0]);
+    if (confirm && now() > lv->confirm_until && r->kind != K_LINK) {   /* confirm: the first Enter only asks */
+        lv->confirm_until = now() + 5;
+        char m[160]; snprintf(m, sizeof m, "Press Enter again to %s%s", r->kind == K_ACTION ? "" : "set ", r->label);
+        for (char *c = m + 21; *c; c++) *c = (char) tolower((unsigned char) *c);
+        setstr(&lv->msg, m); lv->err = true; S.dirty = true; sound("move");
+        return;
+    }
+    lv->confirm_until = 0;
     S.pulse_t0 = now(); sound("choose");
     if (r->look_key) {
         char why[256];
@@ -295,8 +304,15 @@ void apply_row(Row *r) {
         if (!r->to) return;                                   /* (MISTAKES lists it) */
         int was = S.tab; go_link(r->to); if (S.focus_rows) focus_first_row(); page_change(false, S.tab != was); return;
     }
-    Page *pg = cur_page();
+    /* (pg: the open page, from above) */
     if (pg && pg->rows_cmd && pg->do_cmd) {               /* a live page's row: `do` with {action}; typed text as $PANEL_INPUT */
+        if (pg->admin) {                                      /* as the system: through lantern-admin, the action as the value */
+            char *tpl = do_as_admin(pg->do_cmd);
+            setstr(&lv->msg, "…"); lv->err = false;
+            job(E_APPLIED, r->idx, tpl, true, false, r->timeout ? r->timeout : 120, r->action);
+            free(tpl); S.dirty = true;
+            return;
+        }
         char *cmd = fill_action(pg->do_cmd, r->action);
         const char *typed = lv->pick && r->kind == K_TEXT ? lv->pick : "";
         char *full = malloc(strlen(cmd) + 40); sprintf(full, "PANEL_INPUT=\"$FATE_VALUE\" %s", cmd);
@@ -307,9 +323,9 @@ void apply_row(Row *r) {
     }
     char v[512]; value_out(r, lv, v, sizeof v);
     const char *cmd = r->kind == K_ACTION ? r->run : r->set;           /* {value} is filled in by run_cmd */
-    if (!cmd) { setstr(&lv->msg, r->kind == K_SHOW || r->kind == K_METER ? NULL : "this row has nothing to run (see MISTAKES)"); lv->err = !!lv->msg; S.dirty = true; return; }
+    if (!cmd) { setstr(&lv->msg, r->kind == K_SHOW || r->kind == K_METER ? NULL : "this row has nothing to run (see PROBLEMS)"); lv->err = !!lv->msg; S.dirty = true; return; }
     setstr(&lv->msg, "…"); lv->err = false;
-    job(E_APPLIED, r->idx, cmd, r->admin, r->secret, 60, v);
+    job(E_APPLIED, r->idx, cmd, r->admin, r->secret, r->timeout ? r->timeout : 60, v);
     S.dirty = true;
 }
 
@@ -432,7 +448,7 @@ void details_tick(void) {
     Row *r = &p->rows[S.row]; Live *lv = live(r);
     if (!r->details || lv->details_reading || now() < lv->details_next) return;
     lv->details_reading = true;
-    job(E_DETAILS, r->idx, r->details, r->admin, false, 8, NULL);
+    job(E_DETAILS, r->idx, r->details, r->admin_read, false, r->timeout ? r->timeout : 8, NULL);
 }
 
 /* a details command finished: keep its output for the pane */

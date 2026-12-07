@@ -1,4 +1,4 @@
-/* screens/info.c: INFO, the guide reader. A folder of shelves (sub-folders), each with guides (.md or .txt).
+/* screens/info.c: GUIDES, the guide reader. A folder of shelves (sub-folders), each with guides (.md or .txt).
  * Q E change shelf, up/down choose a guide, right reads it, F finds a word in every guide.
  * The folder: the word's own (info DIR), $LANTERN_INFO, or info/ next to the program. */
 #include "state.h"
@@ -88,8 +88,8 @@ void info_load(void) {               /* the chosen guide, wrapped to the reading
     fclose(f);
 }
 
-/* ------------------------------------------------------------------ opening INFO */
-/* the shelves are DIR's folders (LEARN first); open the first guide */
+/* ------------------------------------------------------------------ opening GUIDES */
+/* the shelves are DIR's folders (USING first); open the first guide */
 void open_info(const char *dir) {
     const char *d = dir && *dir ? dir : getenv("LANTERN_INFO");
     char mine[600]; snprintf(mine, sizeof mine, "%sinfo", base_dir());
@@ -104,7 +104,7 @@ void open_info(const char *dir) {
     }
     if (dd) closedir(dd);
     qsort(S.shelves, S.nshelves, sizeof S.shelves[0], cmpstr);
-    for (int i = 0; i < S.nshelves; i++) if (!strcasecmp(S.shelves[i], "LEARN")) { char t[48]; memcpy(t, S.shelves[0], 48); memcpy(S.shelves[0], S.shelves[i], 48); memcpy(S.shelves[i], t, 48); }
+    for (int i = 0; i < S.nshelves; i++) if (!strcasecmp(S.shelves[i], "USING")) { char t[48]; memcpy(t, S.shelves[0], 48); memcpy(S.shelves[0], S.shelves[i], 48); memcpy(S.shelves[i], t, 48); }
     S.mode = M_READ; S.shelf = 0; S.guide = 0; S.reading_text = false; S.query[0] = 0; S.typing_query = false;
     info_list(); info_load();
     S.crisp_goal = 1; S.sand_goal = 0; S.dirty = true;
@@ -119,7 +119,7 @@ unsigned char *read_picture(void) {
     float base = ui_px();
     float f = base, fs = base * 0.8f, ft = base * 1.15f, fr = base * 0.85f;
     int M = (int) (W * 0.06f), LH = (int) (base * 2.1f), RL = (int) (fr * 1.6f);
-    draw_text(S.crisp, NULL, W, H, M, H * 0.06f, "LANTERN · INFO", S.t_mist, fs, 'l', 1);
+    draw_text(S.crisp, NULL, W, H, M, H * 0.06f, "LANTERN · GUIDES", S.t_mist, fs, 'l', 1);
     float x = M;
     if (S.query[0] || S.typing_query) { char q[160]; snprintf(q, sizeof q, "FIND: %s%s", S.query, S.typing_query ? "▏" : ""); draw_text(S.crisp, NULL, W, H, x, H * 0.11f, q, S.t_pale, ft, 'l', 1); }
     else for (int i = 0; i < S.nshelves; i++) {

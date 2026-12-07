@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 const LookDef LOOK[] = {
-    { "face", { "shadow", "negative" }, "Face", "SHADOW: pale light on black. NEGATIVE: ink on white paper." },
+    { "face", { "shadow", "negative" }, "Theme", "SHADOW: light letters on black. NEGATIVE: dark letters on white. B turns it over from anywhere in the menu." },
     { "animations", { "auto", "ultra-light", "light", "high" }, "Animations",
       "AUTO: high on the charger, light on battery. ULTRA-LIGHT: no sand at all. LIGHT: less sand. HIGH: everything." },
     { "drawing", { "auto", "plain" }, "Drawing",
@@ -22,7 +22,7 @@ const LookDef LOOK[] = {
     { "drift", { "gentle", "off", "strong" }, "Drift", "How much sand lets go of the words and blows away." },
     { "dust", { "normal", "off", "sparse", "dense" }, "Dust in the air", "How many motes drift behind everything." },
     { "transitions", { "everywhere", "tabs", "off" }, "Between pages",
-      "The old page melts to sand and gathers into the new one. EVERYWHERE: every page. TABS: only opening FATE and changing tab. OFF: never." },
+      "The old page melts to sand and gathers into the new one. EVERYWHERE: every page. TABS: only opening Settings and changing tab. OFF: never." },
     { "transition_speed", { "normal", "slow", "fast" }, "Transition speed", "How quickly the sand flies between pages." },
     { "lamp", { "on", "off" }, "Lamp cursor", "A small light in the sand that follows your choice." },
     { "lamp_size", { "normal", "small", "big" }, "Lamp size", "How big the light is." },
@@ -31,7 +31,7 @@ const LookDef LOOK[] = {
     { "ring", { "on", "off" }, "Ring when choosing", "A ring of light rolls out when you press Enter." },
     { "shine", { "on", "off" }, "Letters shine near the lamp", "Letters close to the light glow brighter." },
     { "diamond", { "on", "off" }, "Diamond mark", "The carved diamond beside the chosen word." },
-    { "picture", { "moon" }, "Picture on the right", "MOON, the path of your own picture (PNG or JPEG), or run COMMAND: a script that prints a picture's path." },
+    { "picture", { "moon" }, "Picture", "MOON, the path of your own picture (PNG or JPEG), or run COMMAND: a script that prints a picture's path." },
     { "picture_every", { "never", "10", "30", "60", "300" }, "Picture again every (seconds)",
       "When the picture is a script (run COMMAND): how often it runs again while the menu is open. It always runs when the menu opens." },
     { "idle", { "5", "1", "2", "10", "15", "30", "never" }, "Idle blow-away (minutes)",
@@ -40,14 +40,16 @@ const LookDef LOOK[] = {
     { "night_light", { "off", "warm", "warmer" }, "Night light", "Warmer light for the evening." },
     { "sounds", { "off", "on" }, "Menu sounds", "Soft sounds when moving and choosing." },
     { "sound_volume", { "50", "10", "25", "75", "100" }, "Sound volume (%)", "How loud the menu sounds are." },
-    { "red_alert", { "dark-red", "black-and-white" }, "Red alert colour", "The one colour of the system, for warnings." },
+    { "red_alert", { "dark-red", "black-and-white" }, "Alert colour", "The one colour Lantern uses, for alerts and errors." },
     { "smoothness", { "60", "30" }, "Smoothness (frames a second)", "30 saves battery; 60 is smoother." },
-    { "font", { "default" }, "Font", "DEFAULT: Shadow Lantern's own letters. Or the path of any TTF/OTF font." },
+    { "font", { "default" }, "Font", "DEFAULT: Lantern's own letters (fonts/lantern.ttf), else DejaVu. Or the path of any TTF/OTF font." },
     { "font_size", { "normal", "small", "big", "huge" }, "Text size", "How big the letters are." },
     { "back_key", { "Escape", "BackSpace", "q", "grave" }, "Back key",
       "Goes back: from the menu to the program you were in, and from a page to the one before." },
     { "close_key", { "Delete", "x", "w", "BackSpace" }, "Close key",
       "In CONTINUE's list: closes the chosen program." },
+    { "keyboard_layout", { "default" }, "Keyboard layout (desktop)",
+      "On the Lantern desktop: the keyboard's layout, like us, gb, de, fr, in, or two: us,ru (Alt+Shift switches). DEFAULT: $XKB_DEFAULT_LAYOUT, else us." },
     { "void", { "#000000" }, "Colour: background", "Shadow face: the ground everything stands on." },
     { "shade", { "#1c1c1c" }, "Colour: chosen row", "The band behind the chosen row." },
     { "mist", { "#8c8c8c" }, "Colour: dim", "Dim text and inactive things." },
@@ -188,7 +190,7 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         return;
     }
     if (!strcmp(first, "tab")) {
-        if (!*rest) { ERR("%s: tab needs a name, like: tab WEAVE", where); return; }
+        if (!*rest) { ERR("%s: tab needs a name, like: tab NETWORK", where); return; }
         Tab *t = find_tab(c, rest);
         if (!t) {
             c->tabs = realloc(c->tabs, sizeof *c->tabs * (c->ntabs + 1));
@@ -289,6 +291,8 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
     default: break;
     }
     if (!strcmp(first, "every") && st->page && !st->row) { st->page->every = atof(rest); if (st->page->every < 0.5) st->page->every = 0.5; return; }
+    if (!strcmp(first, "admin") && st->page && !st->row) { st->page->admin = true; return; }   /* a live page's `do` as the system */
+    if (!strcmp(first, "confirm") && st->page && !st->row) { st->page->confirm = true; return; }   /* ... after Enter twice */
     if ((!strcmp(first, "rows") || !strcmp(first, "do")) && st->page && !st->row) {
         if (!*rest) { ERR("%s: `%s` needs a command", where, first); return; }
         char **slot = first[0] == 'r' ? &st->page->rows_cmd : &st->page->do_cmd;
@@ -327,7 +331,8 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         return;
     }
     if (!r && (!strcmp(first, "range") || !strcmp(first, "choices") || !strcmp(first, "marks") || !strcmp(first, "style")
-               || !strcmp(first, "every") || !strcmp(first, "admin") || !strcmp(first, "secret"))) {
+               || !strcmp(first, "every") || !strcmp(first, "admin") || !strcmp(first, "secret") || !strcmp(first, "confirm")
+               || !strcmp(first, "timeout"))) {
         ERR("%s: `%s` belongs to a row", where, first); return;
     }
     if (!strcmp(first, "range")) {
@@ -347,8 +352,17 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         else if (strcmp(rest, "words")) ERR("%s: style is: style words   or   style bars", where);
     } else if (!strcmp(first, "every")) {
         r->every = atof(rest); if (r->every < 0.5) r->every = 0.5;
-    } else if (!strcmp(first, "admin")) r->admin = true;
+    } else if (!strcmp(first, "admin")) {                      /* admin: set/run as the system; admin all: reading too */
+        r->admin = true;
+        if (!strcmp(rest, "all")) r->admin_read = true;
+        else if (*rest) ERR("%s: admin is: admin   or   admin all", where);
+    }
     else if (!strcmp(first, "secret")) r->secret = true;
+    else if (!strcmp(first, "confirm")) r->confirm = true;
+    else if (!strcmp(first, "timeout")) {
+        r->timeout = atoi(rest);
+        if (r->timeout < 1 || r->timeout > 7200) { ERR("%s: timeout is in seconds, 1 to 7200", where); r->timeout = 0; }
+    }
     else ERR("%s: Lantern doesn't know `%s`", where, first);
 }
 
@@ -421,15 +435,15 @@ Conf *conf_load(const char *path) {
         c->menus = realloc(c->menus, sizeof *c->menus * (c->nmenus + 1));
         Menu *m = &c->menus[c->nmenus++]; memset(m, 0, sizeof *m);
         strcpy(m->name, "main");
-        const char *w[][2] = { { "CONTINUE", "continue" }, { "LANTERN", "panel" }, { "NEEDLE", "run needle" }, { "SLUMBER", "menu SLUMBER" } };
+        const char *w[][2] = { { "CONTINUE", "continue" }, { "SETTINGS", "panel" }, { "GUIDES", "info" }, { "POWER", "menu POWER" } };
         m->words = calloc(4, sizeof *m->words); m->nwords = 4;
         for (int i = 0; i < 4; i++) { strcpy(m->words[i].word, w[i][0]); strcpy(m->words[i].action, w[i][1]); }
     }
-    if (!conf_menu(c, "SLUMBER")) {
+    if (!conf_menu(c, "POWER") && !conf_menu(c, "SLUMBER")) {   /* (SLUMBER: its old name) */
         c->menus = realloc(c->menus, sizeof *c->menus * (c->nmenus + 1));
         Menu *m = &c->menus[c->nmenus++]; memset(m, 0, sizeof *m);
-        strcpy(m->name, "SLUMBER");
-        const char *w[][2] = { { "SLEEP", "run loginctl suspend" }, { "RESTART", "run loginctl reboot" }, { "SWITCH OFF", "run loginctl poweroff" }, { "BACK", "back" } };
+        strcpy(m->name, "POWER");
+        const char *w[][2] = { { "SLEEP", "run loginctl suspend" }, { "RESTART", "run loginctl reboot" }, { "SHUT DOWN", "run loginctl poweroff" }, { "BACK", "back" } };
         m->words = calloc(4, sizeof *m->words); m->nwords = 4;
         for (int i = 0; i < 4; i++) { strcpy(m->words[i].word, w[i][0]); strcpy(m->words[i].action, w[i][1]); }
     }
@@ -561,6 +575,18 @@ static char *fill_key(const char *cmd, const char *key, const char *value, const
 
 /* {value}: as plain text, or (secret, and always for admin commands) as "$FATE_VALUE", never in the command */
 char *fill(const char *cmd, const char *value, bool secret) { return fill_key(cmd, "{value}", value, secret ? "FATE_VALUE" : NULL); }
+
+/* an admin live page's `do`: {action} goes in as {value}, so lantern-admin can approve the command itself (the
+   same text whatever the action) and the action reaches it the safe way, as "$FATE_VALUE" */
+char *do_as_admin(const char *do_cmd) {
+    char *out = malloc(strlen(do_cmd) + 1); size_t len = 0;
+    for (const char *p = do_cmd; *p;) {
+        if (!strncmp(p, "{action}", 8)) { memcpy(out + len, "{value}", 7); len += 7; p += 8; }
+        else out[len++] = *p++;
+    }
+    out[len] = 0;
+    return out;
+}
 
 /* {action}: a live page's row's action, for the page's `do` command */
 char *fill_action(const char *cmd, const char *action) { return fill_key(cmd, "{action}", action, NULL); }

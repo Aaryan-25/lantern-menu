@@ -31,6 +31,7 @@ typedef struct {                       /* one row's state while the program runs
     bool reading, touched, err, keep;
     double next_read;
     char *details; bool details_reading; double details_next;   /* its details command's output (the right pane) */
+    double confirm_until;              /* confirm rows: a second Enter before this runs it */
 } Live;
 
 enum { M_MENU, M_PANEL, M_READ };      /* which screen is open */

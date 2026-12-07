@@ -28,15 +28,22 @@ static Layout layout(void) {
 }
 
 static void draw_tabs(const Layout *L) {
-    draw_text(S.crisp, NULL, L->W, L->H, L->M, L->H * 0.06f, "LANTERN · FATE", S.t_mist, L->fs, 'l', 1);
+    draw_text(S.crisp, NULL, L->W, L->H, L->M, L->H * 0.06f, "LANTERN · SETTINGS", S.t_mist, L->fs, 'l', 1);
+    float gap = L->LH * 1.1f, room = L->W - 2 * L->M - text_width("Q ‹    › E", L->fs) - gap;
+    float w[64]; int n = S.ntabs < 64 ? S.ntabs : 64, cur = S.tab % S.ntabs;
+    for (int t = 0; t < n; t++) w[t] = text_width(S.tabs[t].name, L->ft);
+    int first = 0;                                       /* too many to fit: start further along, so the open one shows */
+    for (;;) { float x = 0; for (int t = first; t <= cur; t++) x += w[t] + gap; if (x <= room || first >= cur) break; first++; }
     float x = L->M;
-    for (int t = 0; t < S.ntabs; t++) {
-        bool on = t == S.tab % S.ntabs;
-        RGB c = !strcmp(S.tabs[t].name, "MISTAKES") ? S.red : on ? S.t_pale : S.t_mist;
+    if (first > 0) { draw_text(S.crisp, NULL, L->W, L->H, x, L->H * 0.11f, "‹", S.t_mist, L->ft, 'l', 1); x += L->ft; }
+    for (int t = first; t < n; t++) {
+        if (x + w[t] - L->M > room + L->ft) { draw_text(S.crisp, NULL, L->W, L->H, x, L->H * 0.11f, "›", S.t_mist, L->ft, 'l', 1); break; }
+        bool on = t == cur;
+        RGB c = !strcmp(S.tabs[t].name, "PROBLEMS") ? S.red : on ? S.t_pale : S.t_mist;
         float x1 = draw_text(S.crisp, NULL, L->W, L->H, x, L->H * 0.11f, S.tabs[t].name, c, L->ft, 'l', 1);
         if (on) rect((int) x, (int) (L->H * 0.11f + L->ft * 0.55f), (int) x1, (int) (L->H * 0.11f + L->ft * 0.55f) + 2, S.t_pale);
         hit_add(H_TAB, t, 0, x - L->LH * 0.5f, L->H * 0.11f - L->ft, x1 + L->LH * 0.5f, L->H * 0.11f + L->ft);
-        x = x1 + L->LH * 1.1f;
+        x = x1 + gap;
     }
     draw_text(S.crisp, NULL, L->W, L->H, L->W - L->M, L->H * 0.11f, "Q ‹    › E", S.t_mist, L->fs, 'r', 1);
 }
@@ -60,7 +67,7 @@ static int draw_pages(const Layout *L) {
     return lit_y;
 }
 
-/* "WEAVE › Wi-Fi › Saved networks", when in a sub-page */
+/* "NETWORK › Wi-Fi › Networks nearby", when in a sub-page */
 static void draw_breadcrumb(const Layout *L, Page *page) {
     if (!page || !page->parent[0]) return;
     Tab *tab = cur_tab();

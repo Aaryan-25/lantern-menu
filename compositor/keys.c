@@ -4,7 +4,7 @@
  *     bind  Super+i        flip        turn the paper over (lantern-menu's yin-yang)
  *     bind  Super+q        close       close the program in front
  *     bind  Ctrl+Alt+t     foot        anything else is a command to run
- * lantern's own words: menu, slumber, fate [TAB [/ PAGE]], info, continue, alert TEXT, flip, close, hide, quit.
+ * lantern's own words: menu, settings [TAB [/ PAGE]], power, guides, continue, alert TEXT, flip, close, hide, quit.
  * Keys with Super, Ctrl or Alt (and media keys) work even over the menu; plain keys only when it's down.
  * Ctrl+Alt+F1..F12 change the text screen. */
 #include "lantern.h"
@@ -49,7 +49,8 @@ void keys_load(Conf *c) {
 
 void do_cmd(const char *cmd) {
     if (!strcmp(cmd, "menu")) menu_call("show");
-    else if (!strcmp(cmd, "slumber") || !strncmp(cmd, "fate", 4) || !strncmp(cmd, "info", 4) || !strcmp(cmd, "continue")
+    else if (!strcmp(cmd, "power") || !strncmp(cmd, "settings", 8) || !strncmp(cmd, "guides", 6) || !strcmp(cmd, "continue")
+             || !strcmp(cmd, "slumber") || !strncmp(cmd, "fate", 4) || !strncmp(cmd, "info", 4)
              || !strncmp(cmd, "alert", 5)) menu_call(cmd);
     else if (!strcmp(cmd, "flip")) tell_menu("flip");                    /* the paper turns over; nothing else moves */
     else if (!strcmp(cmd, "close")) { struct view *v = front_app(); if (v) wlr_xdg_toplevel_send_close(v->toplevel); }
@@ -126,16 +127,28 @@ static void keyboard_destroy(struct wl_listener *l, void *data) {
     free(k);
 }
 
-/* a keyboard: its layout from $XKB_DEFAULT_LAYOUT, repeat from $LANTERN_REPEAT_DELAY / _RATE */
+/* KB gets the layout: the look's keyboard_layout, else $XKB_DEFAULT_LAYOUT, else us; two or more (us,ru) switch
+   with Alt+Shift. A layout xkb doesn't know falls back to us. */
+static void set_layout(struct wlr_keyboard *kb) {
+    struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    struct xkb_rule_names names = { .layout = *L.kb_layout ? L.kb_layout : getenv("XKB_DEFAULT_LAYOUT"), .options = strchr(L.kb_layout, ',') ? "grp:alt_shift_toggle" : NULL };
+    struct xkb_keymap *km = xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    if (!km) { wlr_log(WLR_ERROR, "lantern: unknown keyboard layout %s", names.layout); struct xkb_rule_names us = { .layout = "us" }; km = xkb_keymap_new_from_names(ctx, &us, XKB_KEYMAP_COMPILE_NO_FLAGS); }
+    if (km) wlr_keyboard_set_keymap(kb, km);
+    xkb_keymap_unref(km); xkb_context_unref(ctx);
+}
+
+void keyboards_relayout(void) {
+    struct keyboard *k;
+    wl_list_for_each(k, &L.keyboards, link) set_layout(k->wlr);
+}
+
+/* a keyboard: its layout (set_layout), repeat from $LANTERN_REPEAT_DELAY / _RATE */
 void new_keyboard(struct wlr_input_device *dev) {
     struct wlr_keyboard *wk = wlr_keyboard_from_input_device(dev);
     struct keyboard *k = calloc(1, sizeof *k);
     k->wlr = wk;
-    struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-    struct xkb_rule_names names = { .layout = getenv("XKB_DEFAULT_LAYOUT") };
-    struct xkb_keymap *km = xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
-    wlr_keyboard_set_keymap(wk, km);
-    xkb_keymap_unref(km); xkb_context_unref(ctx);
+    set_layout(wk);
     const char *d = getenv("LANTERN_REPEAT_DELAY"), *r = getenv("LANTERN_REPEAT_RATE");
     wlr_keyboard_set_repeat_info(wk, r ? atoi(r) : 30, d ? atoi(d) : 300);
     k->modifiers.notify = keyboard_modifiers; wl_signal_add(&wk->events.modifiers, &k->modifiers);

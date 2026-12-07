@@ -39,9 +39,11 @@ void command(const char *cmd) {
         bool was = S.shown; window_show(); show_menu("main", !was && !strcmp(L("waking"), "gather"), 0);
         if (!was) picture_refresh();                          /* a script picture: fresh each time the menu opens */
     }
-    else if (!strcasecmp(cmd, "slumber")) { window_show(); show_menu("SLUMBER", false, 0); }
-    else if (!strncmp(cmd, "fate", 4) || !strncmp(cmd, "panel", 5)) { window_show(); const char *t = strchr(cmd, ' '); open_panel(t ? t + 1 : NULL); }
-    else if (!strncmp(cmd, "info", 4)) { window_show(); open_info(cmd[4] ? cmd + 5 : NULL); }
+    else if (!strcasecmp(cmd, "power") || !strcasecmp(cmd, "slumber")) {   /* (slumber, fate, info: the old names) */
+        window_show(); show_menu(conf_menu(S.conf, "POWER") ? "POWER" : "SLUMBER", false, 0);
+    }
+    else if (!strncmp(cmd, "settings", 8) || !strncmp(cmd, "fate", 4) || !strncmp(cmd, "panel", 5)) { window_show(); const char *t = strchr(cmd, ' '); open_panel(t ? t + 1 : NULL); }
+    else if (!strncmp(cmd, "guides", 6) || !strncmp(cmd, "info", 4)) { window_show(); const char *d = strchr(cmd, ' '); open_info(d ? d + 1 : NULL); }
     else if (!strcmp(cmd, "continue")) { window_show(); show_menu("main", false, 0); show_continue(); }
     else if (!strncmp(cmd, "alert", 5)) { window_show(); free(S.alert); S.alert = strdup(cmd[5] ? cmd + 6 : "Red alert"); S.alert_presses = 0; S.dirty = true; event("alert"); }
     else if (!strcmp(cmd, "reload")) S.reload_pending = true;   /* at the start of the next frame: nothing is using rows then */
@@ -238,10 +240,10 @@ static int command_line(int argc, char **argv) {             /* returns -1 to go
         Conf *c = conf_load(conf_path()); Row *r = find_row(c, argv[2]);
         if (!r) { fprintf(stderr, "no row called %s\n", argv[2]); return 1; }
         char *out = NULL; bool ok;
-        if (!strcmp(argv[1], "--get")) ok = r->read ? run_cmd(r->read, r->admin, false, 8, NULL, &out) : (out = strdup("this row has no read command"), false);
+        if (!strcmp(argv[1], "--get")) ok = r->read ? run_cmd(r->read, r->admin_read, false, r->timeout ? r->timeout : 8, NULL, &out) : (out = strdup("this row has no read command"), false);
         else { if (argc < 4 && r->kind != K_ACTION) { fprintf(stderr, "--set ROW VALUE\n"); return 2; }
                const char *cmd = r->kind == K_ACTION ? r->run : r->set;
-               ok = run_cmd(cmd, r->admin, r->secret, 60, argc > 3 ? argv[3] : "", &out); }
+               ok = run_cmd(cmd, r->admin, r->secret, r->timeout ? r->timeout : 60, argc > 3 ? argv[3] : "", &out); }
         if (out) { size_t n = strlen(out); while (n && out[n - 1] == '\n') out[--n] = 0; }
         printf("%s\n", out ? out : ""); return ok ? 0 : 1;
     }
@@ -261,12 +263,12 @@ static int command_line(int argc, char **argv) {             /* returns -1 to go
         fprintf(stderr, "lantern-menu isn't running in the background (start it with: lantern-menu --daemon)\n"); return 1;
     }
     if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) {
-        puts("lantern-menu: a sand menu and the FATE settings panel, all from lantern.conf.\n"
+        puts("lantern-menu: a sand menu and a settings manager, all from lantern.conf.\n"
              "  lantern-menu                      the menu\n"
-             "  lantern-menu fate [TAB [/ PAGE]]  straight into FATE\n"
-             "  lantern-menu slumber | info | continue | alert TEXT\n"
+             "  lantern-menu settings [TAB [/ PAGE]]  straight into Settings\n"
+             "  lantern-menu power | guides | continue | alert TEXT\n"
              "  lantern-menu --daemon             stay running, hidden; running lantern-menu again shows it at once\n"
-             "  lantern-menu --send WORDS         tell the running one: show, fate ..., hide, reload, quit\n"
+             "  lantern-menu --send WORDS         tell the running one: show, settings ..., hide, reload, quit\n"
              "  lantern-menu --check              every mistake in lantern.conf\n"
              "  lantern-menu --get ROW | --set ROW VALUE | --look KEY [VALUE]\n"
              "lantern.conf: $LANTERN_CONF, or ~/.config/shadow/lantern.conf (made from the starter file the first time)");
@@ -288,7 +290,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--daemon")) { S.daemon = true; first = 2; }
     S.start_hidden = S.daemon && !under_lantern();
     if (under_lantern()) S.daemon = true;                     /* on the Lantern desktop the menu never closes, only hides */
-    char start[1024] = "";                                    /* lantern-menu fate WEAVE / Sound: what to open first */
+    char start[1024] = "";                                    /* lantern-menu settings SOUND / Output: what to open first */
     join_words(start, sizeof start, argc, argv, first);
     if (daemon_send(*start ? start : "show")) {               /* one is already running: it shows (or opens there) */
         if (S.daemon) fprintf(stderr, "lantern-menu is already running in the background\n");
@@ -344,7 +346,7 @@ int main(int argc, char **argv) {
         render();
         if (shot && now() >= shot_at) {
             if (S.plain) plain_shot(shot); else sand_shot(shot);
-            const char *next = getenv("LANTERN_SHOT_THEN");      /* e.g. "fate WEAVE / Sound" for a second picture */
+            const char *next = getenv("LANTERN_SHOT_THEN");      /* e.g. "settings SOUND" for a second picture */
             if (next && *next) { command(next); setenv("LANTERN_SHOT_THEN", "", 1); char *s2 = malloc(strlen(shot) + 3); sprintf(s2, "%s.2", shot); shot = s2; shot_at = now() + 3; }
             else S.quit = true;
         }

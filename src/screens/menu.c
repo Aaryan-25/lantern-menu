@@ -4,7 +4,8 @@
  *   continue               the programs that are open (from the Lantern desktop, or wmctrl on X11); hidden when none
  *   panel [TAB [/ PAGE]]   open FATE          info [DIR]   open the guide reader
  *   menu NAME              another menu       back         the main menu
- *   run COMMAND            run it and close   anything else: run it as a command and close */
+ *   run COMMAND            run it and close   logout       leave the Lantern desktop (elsewhere: close)
+ *   anything else: run it as a command and close */
 #include "state.h"
 #include <ctype.h>
 #include <math.h>
@@ -134,7 +135,7 @@ void show_menu(const char *name, bool gather, int sel) {
             items[S.nitems++] = m->words[i];
         }
     } else snprintf(S.menu_name, sizeof S.menu_name, "main");
-    if (!S.nitems) { snprintf(items[0].word, 48, "FATE"); snprintf(items[0].action, 512, "panel"); S.nitems = 1; }   /* a file with no menu still opens */
+    if (!S.nitems) { snprintf(items[0].word, 48, "SETTINGS"); snprintf(items[0].action, 512, "panel"); S.nitems = 1; }   /* a file with no menu still opens */
     S.items = items;
     S.sel = sel < S.nitems ? sel : 0;
     S.erase_goal = 0; S.idle = false;
@@ -174,6 +175,7 @@ void menu_choose(void) {
     else if (!strncmp(a, "menu ", 5)) show_menu(a + 5, false, 0);
     else if (!strcmp(a, "back")) show_menu("main", false, 0);
     else if (!strcmp(a, "quit")) leave("quit");
+    else if (!strcmp(a, "logout")) leave(under_lantern() ? "lantern quit" : "quit");
     else { char m[600]; snprintf(m, sizeof m, "run %s", !strncmp(a, "run ", 4) ? a + 4 : a); leave(m); }
 }
 

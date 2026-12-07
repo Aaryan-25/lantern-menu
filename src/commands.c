@@ -58,11 +58,11 @@ static bool approved(unsigned long long h) {
    It runs in its own process group: on the time limit, it and everything it started are stopped. Once sh itself
    has finished, what it printed is taken and anything it left running in the background is left alone. */
 bool run_cmd(const char *cmd, bool admin, bool secret, int timeout, const char *value, char **out) {
-    if (!cmd || !*cmd) { *out = strdup("this row has nothing to run (see MISTAKES)"); return false; }
+    if (!cmd || !*cmd) { *out = strdup("this row has nothing to run (see PROBLEMS)"); return false; }
     char helper[512] = "";
     bool use_helper = admin && geteuid() != 0 && admin_helper(helper, sizeof helper);
     unsigned long long h = cmd_hash(cmd);
-    if (use_helper && !approved(h)) { *out = strdup("this admin row changed since it was approved: approve again in MIMIC → Starting"); return false; }
+    if (use_helper && !approved(h)) { *out = strdup("this admin row changed since it was approved: approve again in Settings → APPEARANCE → Startup"); return false; }
     char *full = fill(cmd, value ? value : "", secret || admin);
     int fd[2], in[2];
     if (pipe2(fd, O_CLOEXEC) < 0) { free(full); *out = strdup("can't start it"); return false; }

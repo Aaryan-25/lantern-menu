@@ -54,8 +54,12 @@ static int admin_commands(const char *conf_path, void (*f)(const char *cmd, bool
     for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) for (int i = 0; i < c->tabs[t].pages[p].nrows; i++) {
         Row *r = &c->tabs[t].pages[p].rows[i];
         if (!r->admin) continue;
-        const char *cmds[4] = { r->read, r->set, r->run, r->details };
+        const char *cmds[4] = { r->set, r->run, r->admin_read ? r->read : NULL, r->admin_read ? r->details : NULL };
         for (int k = 0; k < 4; k++) if (cmds[k] && *cmds[k] && !strchr(cmds[k], '\n')) { f(cmds[k], r->secret, arg); n++; }
+    }
+    for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) {   /* admin live pages' `do` */
+        Page *pg = &c->tabs[t].pages[p];
+        if (pg->admin && pg->do_cmd) { char *d = do_as_admin(pg->do_cmd); f(d, false, arg); free(d); n++; }
     }
     conf_free(c);
     return n;
@@ -102,7 +106,7 @@ static int forget(void) {
 /* run HASH (through sudo): find that approved command and run it with the value from stdin */
 static int run(const char *hash) {
     if (geteuid() != 0) return fail("run it through sudo");
-    if (!root_only(LIST)) return fail("no approved commands (approve them in MIMIC → Starting)");
+    if (!root_only(LIST)) return fail("no approved commands (approve them in Settings → APPEARANCE → Startup)");
     FILE *f = fopen(LIST, "r"); if (!f) return fail("no approved commands");
     char line[4096], *cmd = NULL; int secret = 0;
     while (fgets(line, sizeof line, f)) {
@@ -112,7 +116,7 @@ static int run(const char *hash) {
         if (sscanf(line, "%19s %d %n", h, &sec, &off) >= 2 && off && !strcmp(h, hash)) { cmd = strdup(line + off); secret = sec; break; }
     }
     fclose(f);
-    if (!cmd) return fail("that isn't an approved command (if you changed an admin row, approve again in MIMIC → Starting)");
+    if (!cmd) return fail("that isn't an approved command (if you changed an admin row, approve again in Settings → APPEARANCE → Startup)");
     static char value[65536]; size_t k = fread(value, 1, sizeof value - 1, stdin); value[k] = 0;   /* the row's value */
     (void) secret;
     char *full = fill(cmd, value, true);                    /* the value only ever as "$FATE_VALUE" */
@@ -135,12 +139,19 @@ static int status(const char *conf_path) {
         for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) for (int i = 0; i < c->tabs[t].pages[p].nrows; i++) {
             Row *r = &c->tabs[t].pages[p].rows[i];
             if (!r->admin) continue;
-            const char *cmds[4] = { r->read, r->set, r->run, r->details };
+            const char *cmds[4] = { r->set, r->run, r->admin_read ? r->read : NULL, r->admin_read ? r->details : NULL };
             for (int k = 0; k < 4; k++) if (cmds[k] && *cmds[k]) {
                 char h[17]; snprintf(h, sizeof h, "%016llx", cmd_hash(cmds[k]));
                 bool found = false; for (int a = 0; a < na; a++) if (!strcmp(approved[a], h)) found = true;
                 if (!found) { puts("changed: read the commands below, then approve again"); conf_free(c); return 0; }
             }
+        }
+        for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) {
+            Page *pg = &c->tabs[t].pages[p];
+            if (!pg->admin || !pg->do_cmd) continue;
+            char *d = do_as_admin(pg->do_cmd), h[17]; snprintf(h, sizeof h, "%016llx", cmd_hash(d)); free(d);
+            bool found = false; for (int a = 0; a < na; a++) if (!strcmp(approved[a], h)) found = true;
+            if (!found) { puts("changed: read the commands below, then approve again"); conf_free(c); return 0; }
         }
         conf_free(c);
     }

@@ -4,7 +4,7 @@
  *   flip            turn the paper over (the yin-yang)          ring          a ring of light rolls out of the lamp
  *   gather          the menu's words gather out of sand          blow          the words blow away and come back
  *   notify TEXT     a note at the top of the screen              alert TEXT    the red alert
- *   run COMMAND     run something                                show, hide, fate ..., slumber, info, continue
+ *   run COMMAND     run something                                show, hide, settings ..., power, guides, continue
  * In a watch, {output} is replaced by what the command printed.
  *
  * WHEN (lantern.conf):
@@ -39,7 +39,7 @@ static void one(char *w) {
     else if (!strcmp(w, "blow")) { if (S.mode == M_MENU && S.sandy) { S.erase_goal = 1; S.blow_until = now() + 1.6; } }
     else if (!strncmp(w, "notify ", 7) || !strcmp(w, "notify")) notify(w[6] ? w + 7 : "");
     else if (!strncmp(w, "run ", 4)) launch(w + 4);
-    else command(w);                                           /* show, hide, fate ..., alert TEXT, slumber, info ... */
+    else command(w);                                           /* show, hide, settings ..., alert TEXT, power, guides ... */
 }
 
 void effect(const char *what, const char *output) {
