@@ -15,6 +15,8 @@ const LookDef LOOK[] = {
     { "face", { "shadow", "negative" }, "Face", "SHADOW: pale light on black. NEGATIVE: ink on white paper." },
     { "animations", { "auto", "ultra-light", "light", "high" }, "Animations",
       "AUTO: high on the charger, light on battery. ULTRA-LIGHT: no sand at all. LIGHT: less sand. HIGH: everything." },
+    { "drawing", { "auto", "plain" }, "Drawing",
+      "AUTO: sand when the graphics chip can, plain when it can't. PLAIN: never sand; works on any screen. Takes effect the next time it starts." },
     { "drift", { "gentle", "off", "strong" }, "Drift", "How much sand lets go of the words and blows away." },
     { "dust", { "normal", "off", "sparse", "dense" }, "Dust in the air", "How many motes drift behind everything." },
     { "transitions", { "on", "off" }, "Between pages", "The old page melts to sand and gathers into the new one." },

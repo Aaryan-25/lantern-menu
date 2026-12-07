@@ -1,5 +1,6 @@
 /* look.c: turns the `look` lines of lantern.conf into colours, sizes and speeds (in S).
- * Called at start and whenever the look changes. The choices for each line are listed in conf.c (LOOK). */
+ * Called at start and whenever the look changes. The choices for each line are listed in conf.c (LOOK).
+ * Here is where AUTO picks how much sand: high, light, or none (ultra-light). */
 #include "state.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,10 +15,15 @@ void apply_look(void) {
     if (S.ink) { S.t_void = hexrgb("#f4f4f1"); S.t_shade = hexrgb("#dadad6"); S.t_mist = hexrgb("#707070"); S.t_text = hexrgb("#202020"); S.t_pale = hexrgb("#000000"); }
     else { S.t_void = hexrgb(L("void")); S.t_shade = hexrgb(L("shade")); S.t_mist = hexrgb(L("mist")); S.t_text = hexrgb(L("text")); S.t_pale = hexrgb(L("pale")); }
     snprintf(S.anim, sizeof S.anim, "%s", L("animations"));
-    if (!strcmp(S.anim, "auto")) {                            /* AUTO: no sand when the processor draws (no graphics driver) */
+    if (S.plain) snprintf(S.anim, sizeof S.anim, "ultra-light");          /* PLAIN: no sand, whatever the file says */
+    else if (!strcmp(S.anim, "auto")) {
+        /* AUTO: no sand when the processor draws (no graphics driver); less sand on a small screen or on battery;
+           then one step down each time frames ran slow (main.c watches) */
         const char *r = SDL_GL_GetCurrentContext() ? (const char *) glGetString(GL_RENDERER) : NULL;
         bool soft = r && (strstr(r, "softpipe") || strstr(r, "llvmpipe") || strstr(r, "Software"));
-        snprintf(S.anim, sizeof S.anim, "%s", soft ? "ultra-light" : on_battery() ? "light" : "high");
+        int level = soft ? 0 : (S.H < 600 || on_battery()) ? 1 : 2;           /* 0 ultra-light, 1 light, 2 high */
+        level -= S.slow_steps; if (level < 0) level = 0;
+        snprintf(S.anim, sizeof S.anim, "%s", level == 2 ? "high" : level == 1 ? "light" : "ultra-light");
     }
     S.sandy = strcmp(S.anim, "ultra-light") != 0;
     const char *d = L("drift"); S.drift = (!strcmp(d, "off") ? 0 : !strcmp(d, "strong") ? 1.2f : 0.6f) * (strcmp(S.anim, "high") ? 0 : 1);

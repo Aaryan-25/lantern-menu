@@ -39,8 +39,11 @@ typedef struct ev { int kind; int idx; bool ok; char *out; struct ev *next; } Ev
 
 /* ------------------------------------------------------------------ 2. everything the program remembers */
 typedef struct {
-    /* the window */
+    /* the window, and how it's drawn: with sand (an OpenGL ES context) or PLAIN (SDL's own 2D drawing) */
     SDL_Window *win; SDL_GLContext gl;
+    bool plain;
+    SDL_Renderer *ren; SDL_Texture *ptex, *glow;       /* PLAIN only */
+    int slow_steps;                                    /* times AUTO stepped down because frames were slow */
     int W, H;
     bool shown, quit;
     /* lantern.conf */
@@ -122,6 +125,7 @@ void key(SDL_Keycode k);
 /* draw/text.c */
 void fonts(void);
 float text_width(const char *s, float px);
+float ui_px(void);                           /* the panel's text size for this screen */
 float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y, const char *s, RGB col,
                 float px, char anchor, float glow);
 void rect(int x0, int y0, int x1, int y1, RGB c);
@@ -132,6 +136,12 @@ const char *drawn_text(void);                /* what the last picture said (test
 /* draw/cursor.c */
 void diamond(unsigned char *rgba, float *gray, int W, int H, float cx, float cy, float r, RGB c);
 void cursor_follow(void);                    /* glide the lamp towards the chosen thing */
+
+/* draw/plain.c */
+bool plain_init(void);
+void plain_upload(const unsigned char *picture);
+void plain_render(void);
+void plain_shot(const char *path);
 
 /* draw/sand.c */
 bool sand_init(void);

@@ -24,9 +24,9 @@ static void add_row(Page *p, int kind, const char *label, const char *help, cons
     strcpy(r->where, "built in");
 }
 static void build_tabs(void) {
-    static const char *groups[][10] = {
+    static const char *groups[][12] = {
         { "Face and colour", "face", "night_light", "red_alert", "void", "shade", "mist", "text", "pale", NULL },
-        { "Animations", "animations", "drift", "dust", "transitions", "transition_speed", "smoothness", "waking", "idle", NULL },
+        { "Animations", "drawing", "animations", "drift", "dust", "transitions", "transition_speed", "smoothness", "waking", "idle", NULL },
         { "Cursor", "lamp", "lamp_size", "lamp_glow", "lamp_speed", "ring", "shine", "diamond", NULL },
         { "Text", "font", "font_size", NULL },
         { "Start picture", "picture", NULL },
@@ -324,7 +324,7 @@ unsigned char *panel_picture(void) {
     int W = S.W, H = S.H;
     drawn_reset();
     memset(S.crisp, 0, (size_t) W * H * 4);
-    float base = fmaxf(11, fminf(22, H / 52.0f)) * S.font_scale * H / 1080.0f * 1.6f;
+    float base = ui_px();
     float f = base, fs = base * 0.8f, ft = base * 1.15f;
     int LH = (int) (base * 2.1f), M = (int) (W * 0.06f);
     draw_text(S.crisp, NULL, W, H, M, H * 0.06f, "LANTERN · FATE", S.t_mist, fs, 'l', 1);

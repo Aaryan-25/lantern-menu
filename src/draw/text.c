@@ -68,6 +68,13 @@ float text_width(const char *s, float px) {
     return w;
 }
 
+/* the panel's and the reader's text size: grows with the screen, but never smaller than 15 pixels,
+   so a small screen (480 lines) stays readable */
+float ui_px(void) {
+    float grown = fmaxf(11, fminf(22, S.H / 52.0f)) * S.H / 1080.0f * 1.6f;
+    return fmaxf(15, grown) * S.font_scale;
+}
+
 /* what the last picture said, for tests */
 static char drawn_now[32768], drawn_last[32768];
 void drawn_reset(void) { memcpy(drawn_last, drawn_now, sizeof drawn_now); drawn_now[0] = 0; }

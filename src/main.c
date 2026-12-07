@@ -1,13 +1,15 @@
 /* main.c: lantern-menu starts here.
  *   main()    the command line, opening the window, then the loop: keys → tick → render, about 60 times a second
  *   tick()    update: finished commands, lantern.conf changed?, live rows, fades, the cursor
- *   render()  the open screen paints its picture (screens/), the sand shows it (draw/sand.c)
+ *   render()  the open screen paints its picture (screens/), then it's shown with sand (draw/sand.c)
+ *             or PLAIN (draw/plain.c): sand when the graphics chip offers OpenGL ES 3.0, PLAIN when it doesn't
  *
  *   lantern-menu                       the menu
  *   lantern-menu fate [TAB [/ PAGE]]   straight into FATE        lantern-menu info    the guides
  *   lantern-menu slumber               the SLUMBER menu          lantern-menu alert TEXT
  *   lantern-menu --check               every mistake in lantern.conf
  *   lantern-menu --get ROW | --set ROW VALUE | --look KEY [VALUE]
+ *   LANTERN_DRAW=plain lantern-menu    never sand (or `drawing plain` in the look)
  */
 #include "state.h"
 #include <math.h>
@@ -42,6 +44,13 @@ void command(const char *cmd) {
     else if (!strcmp(cmd, "hide") || !strcmp(cmd, "quit")) leave("quit");
 }
 
+/* the look changed: show the open screen again in the new look */
+static void restyle(void) {
+    if (S.mode == M_MENU) show_menu(S.menu_name, false, S.sel);
+    if (S.mode == M_PANEL) page_change(false);
+    S.dirty = true;
+}
+
 /* ------------------------------------------------------------------ each frame: update */
 static void tick(void) {
     double t = now();
@@ -62,8 +71,8 @@ static void tick(void) {
             char old[48][128]; memcpy(old, S.conf->look, sizeof old);
             load();
             if (S.tab >= S.ntabs) S.tab = 0;
-            if (memcmp(old, S.conf->look, sizeof old)) { apply_look(); if (S.mode == M_MENU) show_menu(S.menu_name, false, S.sel); }
-            if (S.mode == M_PANEL) page_change(false);
+            if (memcmp(old, S.conf->look, sizeof old)) { apply_look(); restyle(); }
+            else if (S.mode == M_PANEL) page_change(false);
             snprintf(S.footer, sizeof S.footer, "lantern.conf changed: Lantern redrew itself");
         }
     }
@@ -116,10 +125,48 @@ static void tick(void) {
 static void render(void) {
     if (S.dirty) {
         unsigned char *img = S.alert ? alert_picture() : S.mode == M_PANEL ? panel_picture() : S.mode == M_READ ? read_picture() : menu_picture();
-        sand_upload(img);
+        if (S.plain) plain_upload(img); else sand_upload(img);
         S.dirty = false;
     }
-    sand_render();
+    if (S.plain) plain_render(); else sand_render();
+}
+static void present(void) { if (S.plain) SDL_RenderPresent(S.ren); else SDL_GL_SwapWindow(S.win); }
+
+/* AUTO: if frames keep coming slower than 60% of the smoothness setting, use less sand (high → light → none) */
+static void watch_speed(void) {
+    static double from; static int frames;
+    if (S.plain || !S.sandy || strcmp(L("animations"), "auto") || S.slow_steps >= 2 || now() - S.t0 < 3) { from = 0; return; }
+    if (!from) { from = now(); frames = 0; return; }
+    frames++;
+    double took = now() - from;
+    if (took < 3) return;
+    if (frames / took < S.fps * 0.6) {
+        S.slow_steps++;
+        fprintf(stderr, "lantern-menu: frames were slow (%.0f a second), so less sand\n", frames / took);
+        apply_look(); restyle();
+    }
+    from = 0;
+}
+
+/* sand if the graphics chip offers OpenGL ES 3.0 (and PLAIN isn't asked for), else PLAIN */
+static bool open_window(void) {
+    const char *env = getenv("LANTERN_DRAW");
+    bool want_plain = (env && !strcmp(env, "plain")) || !strcmp(L("drawing"), "plain");
+    if (!want_plain) {
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
+        if (S.win && (S.gl = SDL_GL_CreateContext(S.win))) {
+            SDL_GL_SetSwapInterval(1);
+            return sand_init();
+        }
+        fprintf(stderr, "lantern-menu: no OpenGL ES 3.0 (%s), so drawing plain\n", SDL_GetError());
+        if (S.win) SDL_DestroyWindow(S.win);
+    }
+    S.plain = true;
+    S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_BORDERLESS);
+    if (!S.win) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return false; }
+    return plain_init();
 }
 
 /* ------------------------------------------------------------------ the command line */
@@ -190,19 +237,12 @@ int main(int argc, char **argv) {
     load();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return 1; }
     SDL_SetHint(SDL_HINT_APP_ID, "lantern-menu");
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
     S.W = dm && dm->w > 0 ? dm->w : 1280; S.H = dm && dm->h > 0 ? dm->h : 800;
     if (getenv("LANTERN_SIZE")) sscanf(getenv("LANTERN_SIZE"), "%dx%d", &S.W, &S.H);
-    S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
-    if (!S.win) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return 1; }
-    S.gl = SDL_GL_CreateContext(S.win);
-    if (!S.gl) { fprintf(stderr, "lantern-menu: no OpenGL ES 3.0: %s\n", SDL_GetError()); return 1; }
-    SDL_GL_SetSwapInterval(1);
+    if (!open_window()) return 1;
     SDL_StartTextInput(S.win);
     S.crisp = calloc((size_t) S.W * S.H, 4);
-    sand_init();
     S.t0 = now(); S.fly_len = 1; S.pulse_t0 = -99; S.last_key = now();
     S.lamp[0] = 0.1f; S.lamp[1] = 0.4f;
     apply_look();
@@ -232,16 +272,20 @@ int main(int argc, char **argv) {
             }
         }
         tick();
-        render(); SDL_GL_SwapWindow(S.win);
+        render();
         if (shot && now() >= shot_at) {
-            render(); sand_shot(shot);
+            if (S.plain) plain_shot(shot); else sand_shot(shot);
             const char *next = getenv("LANTERN_SHOT_THEN");      /* e.g. "fate WEAVE / Sound" for a second picture */
             if (next && *next) { command(next); setenv("LANTERN_SHOT_THEN", "", 1); char *s2 = malloc(strlen(shot) + 3); sprintf(s2, "%s.2", shot); shot = s2; shot_at = now() + 3; }
             else S.quit = true;
         }
+        present();
+        watch_speed();
         double rest = 1.0 / S.fps - (now() - t0);
         if (rest > 0) SDL_Delay((Uint32) (rest * 1000));
     }
-    SDL_GL_DestroyContext(S.gl); SDL_DestroyWindow(S.win); SDL_Quit();
+    if (S.gl) SDL_GL_DestroyContext(S.gl);
+    if (S.ren) SDL_DestroyRenderer(S.ren);
+    SDL_DestroyWindow(S.win); SDL_Quit();
     return 0;
 }

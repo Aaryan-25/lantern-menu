@@ -51,7 +51,7 @@ void info_load(void) {               /* the chosen guide, wrapped to the reading
     free(S.lines); S.lines = NULL; S.nlines = 0; S.scroll = 0;
     if (!S.nguides) return;
     FILE *f = fopen(S.guides[S.guide], "r"); if (!f) return;
-    float base = fmaxf(11, fminf(22, S.H / 52.0f)) * S.font_scale * S.H / 1080.0f * 1.6f * 0.85f;
+    float base = ui_px() * 0.85f;
     float width = S.W * 0.58f;
     char l[4096]; bool code = false;
     while (fgets(l, sizeof l, f)) {
@@ -104,7 +104,7 @@ unsigned char *read_picture(void) {
     int W = S.W, H = S.H;
     drawn_reset();
     memset(S.crisp, 0, (size_t) W * H * 4);
-    float base = fmaxf(11, fminf(22, H / 52.0f)) * S.font_scale * H / 1080.0f * 1.6f;
+    float base = ui_px();
     float f = base, fs = base * 0.8f, ft = base * 1.15f, fr = base * 0.85f;
     int M = (int) (W * 0.06f), LH = (int) (base * 2.1f), RL = (int) (fr * 1.6f);
     draw_text(S.crisp, NULL, W, H, M, H * 0.06f, "LANTERN · INFO", S.t_mist, fs, 'l', 1);
@@ -139,7 +139,7 @@ unsigned char *read_picture(void) {
     return S.crisp;
 }
 void read_key(SDL_Keycode k, bool back) {
-    int rvis = (int) (S.H * 0.62f) / (int) (fmaxf(11, fminf(22, S.H / 52.0f)) * S.font_scale * S.H / 1080.0f * 1.6f * 0.85f * 1.6f);
+    int rvis = (int) (S.H * 0.62f) / (int) (ui_px() * 0.85f * 1.6f);
     if (S.typing_query) {
         if (k == SDLK_RETURN || k == SDLK_KP_ENTER) S.typing_query = false;
         else if (k == SDLK_ESCAPE) { S.typing_query = false; S.query[0] = 0; info_list(); info_load(); }

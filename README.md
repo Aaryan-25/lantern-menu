@@ -42,10 +42,18 @@ src/
 └── draw/           HOW to show it
     ├── text.c      letters
     ├── cursor.c    the diamond, and where the lamp glides
-    └── sand.c      the sand, on the GPU (the only file that uses OpenGL ES)
+    ├── sand.c      showing it with sand, on the GPU (the only file that uses OpenGL ES)
+    └── plain.c     showing it plain, with SDL's own 2D drawing (no GPU needed)
 ```
 Three rules keep bugs easy to find: screens never touch the GPU; only `commands.c` runs programs; only
-`keys.c` reads keys.
+`keys.c` reads keys. `look.c` decides how much sand; `main.c` decides sand or plain at start.
+
+## Sand or plain
+It picks by itself. When the graphics chip offers OpenGL ES 3.0 (any PC from about 2011, a Pi 4/5), you get
+sand: less of it on a small screen (under 600 lines) or on battery, and less again if frames run slow. When
+it doesn't (an older Pi, a computer with no graphics driver), it draws **plain**: the same screens and keys,
+sharp words, a glowing lamp, no sand. Force plain with `drawing plain` in the look (MIMIC → Animations →
+Drawing) or `LANTERN_DRAW=plain ./lantern-menu`.
 
 ## Fonts
 Put any TTF at `fonts/lantern.ttf` (or set `font` in the look) and the menu uses it. Without one it uses
