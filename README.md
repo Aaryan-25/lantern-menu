@@ -5,7 +5,7 @@ settings panel whose tabs, pages and rows all come from one text file, `lantern.
 program: no desktop of its own needed. It started as the menu of Golem's Lantern desktop.
 
 ## Build and run (Linux)
-You need a C compiler, `make`, `pkg-config`, **SDL3** and **OpenGL 3.3**.
+You need a C compiler, `make`, `pkg-config`, **SDL3** and the **OpenGL ES 3** headers (`libgles-dev` on Debian/Ubuntu, `mesa` on Arch, `mesa-libGLES-devel` on Fedora).
 ```
 git clone https://github.com/Aaryan-25/lantern-menu && cd lantern-menu
 make
@@ -42,7 +42,7 @@ src/
 └── draw/           HOW to show it
     ├── text.c      letters
     ├── cursor.c    the diamond, and where the lamp glides
-    └── sand.c      the sand, on the GPU (the only file that uses OpenGL)
+    └── sand.c      the sand, on the GPU (the only file that uses OpenGL ES)
 ```
 Three rules keep bugs easy to find: screens never touch the GPU; only `commands.c` runs programs; only
 `keys.c` reads keys.

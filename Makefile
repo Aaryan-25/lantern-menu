@@ -1,12 +1,12 @@
 # lantern-menu: `make` builds ./lantern-menu next to lantern.conf, fonts/ and info/, so it runs from here.
-# Needs: a C compiler, SDL3 and OpenGL (see README.md).
+# Needs: a C compiler, SDL3 and OpenGL ES 3 headers (see README.md).
 
 CC      ?= cc
 PREFIX  ?= /usr/local
 CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -Wno-missing-field-initializers \
-           -Isrc -Ivendor $(shell pkg-config --cflags sdl3 gl)
-LDLIBS  += $(shell pkg-config --libs sdl3 gl) -lm -lpthread
+           -Isrc -Ivendor $(shell pkg-config --cflags sdl3 glesv2)
+LDLIBS  += $(shell pkg-config --libs sdl3 glesv2) -lm -lpthread
 
 SRC     := $(wildcard src/*.c src/draw/*.c src/screens/*.c)
 HDR     := $(wildcard src/*.h)

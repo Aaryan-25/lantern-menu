@@ -15,7 +15,7 @@
 
 /* ------------------------------------------------------------------ the shaders (from the old Golem's realm) */
 static const char *VERT =
-"#version 330 core\n"
+"#version 300 es\n"
 "in vec3 a_from; in vec3 a_to; in vec2 a_more;\n"
 "uniform float t_now, fly, slow, ink, erase, size, aspect, drift_amt, shine_amt, sand_alpha, dust_alpha;\n"
 "uniform vec2 lamp; uniform float lamp_on, pulse;\n"
@@ -76,7 +76,8 @@ static const char *VERT =
 "  gl_PointSize = size * (0.7 + 0.8 * rnd(9.0)) * (1.0 + 0.6 * min(lit, 1.0));\n"
 "}\n";
 static const char *FRAG =
-"#version 330 core\n"
+"#version 300 es\n"
+"precision highp float;\n"
 "in float v_amt; in float v_lit; uniform float ink; out vec4 color;\n"
 "void main() {\n"
 "  float r = length(gl_PointCoord * 2.0 - 1.0);\n"
@@ -85,11 +86,12 @@ static const char *FRAG =
 "                    : vec4(vec3(0.95, 0.94, 0.91) * a * (0.6 + 0.9 * v_lit), 1.0);\n"
 "}\n";
 static const char *LAMP_V =
-"#version 330 core\n"
+"#version 300 es\n"
 "uniform vec2 lamp; uniform float size, beat;\n"
 "void main() { gl_Position = vec4(lamp.x * 2.0 - 1.0, 1.0 - lamp.y * 2.0, 0.0, 1.0); gl_PointSize = size * (1.0 + 0.06 * beat); }\n";
 static const char *LAMP_F =
-"#version 330 core\n"
+"#version 300 es\n"
+"precision highp float;\n"
 "uniform float ink, strength; out vec4 c;\n"
 "void main() {\n"
 "  float r = length(gl_PointCoord * 2.0 - 1.0);\n"
@@ -97,12 +99,13 @@ static const char *LAMP_F =
 "  c = ink > 0.5 ? vec4(0.957, 0.957, 0.945, min(1.0, g)) : vec4(vec3(1.0, 0.98, 0.94) * g * 0.55, 1.0);\n"
 "}\n";
 static const char *QUAD_V =
-"#version 330 core\n"
+"#version 300 es\n"
 "const vec2 P[4] = vec2[](vec2(-1,-1), vec2(1,-1), vec2(-1,1), vec2(1,1));\n"
 "out vec2 uv;\n"
 "void main() { vec2 p = P[gl_VertexID]; uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }\n";
 static const char *QUAD_F =
-"#version 330 core\n"
+"#version 300 es\n"
+"precision highp float;\n"
 "in vec2 uv; uniform sampler2D tex; uniform float alpha, shine, aspect; uniform vec2 lamp; out vec4 c;\n"
 "void main() {\n"
 "  vec4 t = texture(tex, uv);\n"
@@ -111,7 +114,8 @@ static const char *QUAD_F =
 "  c = vec4(min(t.rgb * lit, vec3(1.0)), t.a * alpha);\n"
 "}\n";
 static const char *TINT_F =
-"#version 330 core\n"
+"#version 300 es\n"
+"precision highp float;\n"
 "uniform vec3 tint; out vec4 c;\n"
 "void main() { c = vec4(tint, 1.0); }\n";
 
@@ -247,7 +251,7 @@ void sand_render(void) {
     glViewport(0, 0, fw, fh);
     glClearColor(S.t_void.r / 255.0f, S.t_void.g / 255.0f, S.t_void.b / 255.0f, 1);
     glClear(GL_COLOR_BUFFER_BIT);
-    glEnable(GL_BLEND); glEnable(GL_PROGRAM_POINT_SIZE);
+    glEnable(GL_BLEND);                       /* (GLES: a grain's size always comes from its shader) */
     if (S.sandy && !S.alert) {
         if (S.ink) glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR); else glBlendFunc(GL_ONE, GL_ONE);
         GLuint p = S.prog; glUseProgram(p);
@@ -298,10 +302,14 @@ void sand_render(void) {
 /* the screen as a .ppm picture (tests) */
 void sand_shot(const char *path) {
     int fw, fh; SDL_GetWindowSizeInPixels(S.win, &fw, &fh);
-    unsigned char *px = malloc((size_t) fw * fh * 3);
+    unsigned char *px = malloc((size_t) fw * fh * 4);        /* GLES reads RGBA only */
     glFinish(); glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, fw, fh, GL_RGB, GL_UNSIGNED_BYTE, px);
+    glReadPixels(0, 0, fw, fh, GL_RGBA, GL_UNSIGNED_BYTE, px);
     FILE *f = fopen(path, "wb");
-    if (f) { fprintf(f, "P6\n%d %d\n255\n", fw, fh); for (int y = fh - 1; y >= 0; y--) fwrite(px + (size_t) y * fw * 3, 1, (size_t) fw * 3, f); fclose(f); }
+    if (f) {
+        fprintf(f, "P6\n%d %d\n255\n", fw, fh);
+        for (int y = fh - 1; y >= 0; y--) for (int x = 0; x < fw; x++) fwrite(px + ((size_t) y * fw + x) * 4, 1, 3, f);
+        fclose(f);
+    }
     free(px);
 }

@@ -9,9 +9,7 @@
 #define _GNU_SOURCE
 #endif
 #include <SDL3/SDL.h>
-#define GL_GLEXT_PROTOTYPES 1
-#include <GL/gl.h>
-#include <GL/glext.h>
+#include <GLES3/gl3.h>                 /* OpenGL ES 3.0: what PCs (through Mesa) and small boards like the Pi 4/5 both offer */
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>

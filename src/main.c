@@ -190,15 +190,15 @@ int main(int argc, char **argv) {
     load();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return 1; }
     SDL_SetHint(SDL_HINT_APP_ID, "lantern-menu");
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
     S.W = dm && dm->w > 0 ? dm->w : 1280; S.H = dm && dm->h > 0 ? dm->h : 800;
     if (getenv("LANTERN_SIZE")) sscanf(getenv("LANTERN_SIZE"), "%dx%d", &S.W, &S.H);
     S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
     if (!S.win) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return 1; }
     S.gl = SDL_GL_CreateContext(S.win);
-    if (!S.gl) { fprintf(stderr, "lantern-menu: no OpenGL 3.3: %s\n", SDL_GetError()); return 1; }
+    if (!S.gl) { fprintf(stderr, "lantern-menu: no OpenGL ES 3.0: %s\n", SDL_GetError()); return 1; }
     SDL_GL_SetSwapInterval(1);
     SDL_StartTextInput(S.win);
     S.crisp = calloc((size_t) S.W * S.H, 4);
