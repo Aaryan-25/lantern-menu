@@ -159,6 +159,24 @@ float text_fit(float x, float y, const char *s, RGB col, float px, float maxw, b
     return x + maxw;
 }
 
+/* break S into lines no wider than WIDTH at size PX (at its own line breaks too); returns how many (at most MAX) */
+int wrap_text(const char *s, float px, float width, char (*out)[256], int max) {
+    int n = 0;
+    char cur[256] = "";
+    while (*s && n < max) {
+        if (*s == '\n') { snprintf(out[n++], 256, "%s", cur); cur[0] = 0; s++; continue; }
+        char word[256]; int k = 0;
+        while (*s && *s != ' ' && *s != '\n' && k < 255) word[k++] = *s++;
+        word[k] = 0;
+        while (*s == ' ') s++;
+        char test[520]; snprintf(test, sizeof test, "%s%s%s", cur, *cur ? " " : "", word);
+        if (*cur && text_width(test, px) > width) { snprintf(out[n++], 256, "%s", cur); snprintf(cur, sizeof cur, "%s", word); }
+        else snprintf(cur, sizeof cur, "%.255s", test);
+    }
+    if (*cur && n < max) snprintf(out[n++], 256, "%s", cur);
+    return n;
+}
+
 /* a filled box on the sharp picture (underlines, the chosen row's band, slider bars) */
 void rect(int x0, int y0, int x1, int y1, RGB c) {
     for (int y = y0 < 0 ? 0 : y0; y < y1 && y < S.H; y++)

@@ -3,7 +3,8 @@
  *   menu        up/down (or W S, K J, Tab) move, Enter/Space/right choose, the back key goes back or closes;
  *               in CONTINUE's list, the close key (Delete) closes that program
  *   INFO        handed to read_key (screens/info.c)
- *   FATE        Q E tabs, up/down move, right/Enter open a page, left/right pick, Enter apply, back key back
+ *   FATE        Q E tabs, up/down move, right/Enter open a page (or a sub-page), left/right pick, Enter apply,
+ *               back key (or left) back: from a sub-page up to its parent, from the rows to the pages, then the menu
  *   anywhere    B or I turns the paper over: shadow <-> negative (yinyang.c)
  * The back key is the look's `back_key` (Escape unless changed). */
 #include "state.h"
@@ -69,13 +70,14 @@ static void panel_key(SDL_Keycode k, bool back) {
     }
     if (!S.focus_rows) {                                          /* on the pages */
         Tab *t = cur_tab();
-        if ((k == SDLK_UP || k == SDLK_DOWN) && t->npages) { S.page = (S.page + (k == SDLK_DOWN ? 1 : -1) + t->npages) % t->npages; S.row = 0; sound("move"); page_change(false, false); }
-        else if ((k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) && page && page->nrows) { S.focus_rows = true; S.row = 0; sound("choose"); S.dirty = true; }
+        if ((k == SDLK_UP || k == SDLK_DOWN) && t->npages) { S.page = next_page(S.page, k == SDLK_DOWN ? 1 : -1); S.row = 0; sound("move"); page_change(false, false); }
+        else if ((k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) && page && page->nrows) { S.focus_rows = true; S.row = next_row(page, 0, 0); sound("choose"); S.dirty = true; }
         else if (back) show_menu("main", false, 0);
         return;
     }
     /* on the rows */
-    if ((k == SDLK_UP || k == SDLK_DOWN) && page->nrows) { S.row = (S.row + (k == SDLK_DOWN ? 1 : -1) + page->nrows) % page->nrows; sound("move"); S.dirty = true; return; }
+    if ((k == SDLK_UP || k == SDLK_DOWN) && page->nrows) { S.row = next_row(page, S.row, k == SDLK_DOWN ? 1 : -1); sound("move"); S.dirty = true; return; }
+    if (k == SDLK_RIGHT && r && r->kind == K_LINK) { apply_row(r); return; }        /* → goes deeper, like Enter */
     bool pickable = r && (r->kind == K_TOGGLE || r->kind == K_CHOICE || r->kind == K_SLIDER);
     if ((k == SDLK_LEFT || k == SDLK_RIGHT) && pickable) {
         int st = k == SDLK_RIGHT ? 1 : -1;
@@ -92,14 +94,14 @@ static void panel_key(SDL_Keycode k, bool back) {
     }
     if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && r) {
         if (r->kind == K_TEXT) { setstr(&lv->buf, r->secret || !lv->value ? "" : lv->value); S.dirty = true; }
-        else if (r->kind == K_SHOW || r->kind == K_ERROR) read_row(r);
+        else if (r->kind == K_SHOW || r->kind == K_METER || r->kind == K_ERROR) read_row(r);
         else if (r->kind == K_TOGGLE && !lv->touched && lv->value) {   /* nothing picked: Enter flips it */
             int i = 0; for (int c = 0; c < r->nch; c++) if (!strcmp(lv->value, r->choices[c])) i = c;
             setstr(&lv->pick, r->choices[(i + 1) % r->nch]); apply_row(r);
         } else apply_row(r);
         return;
     }
-    if (back || k == SDLK_LEFT) { S.focus_rows = false; S.dirty = true; }
+    if (back || k == SDLK_LEFT) panel_up();                 /* a sub-page: up to its parent; otherwise to the pages */
 }
 
 static void key_do(SDL_Keycode k, bool force_back) {

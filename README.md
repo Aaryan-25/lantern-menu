@@ -28,6 +28,9 @@ Bind a key (the Windows key, say) to `lantern-menu` in your desktop's keyboard s
 Keys, the mouse (hover, click, right click for back, the wheel) and **B** to turn the paper over
 (black ↔ white) all work everywhere. **CONTINUE** lists your open programs on X11 desktops with `wmctrl`.
 
+FATE pages can have **sub-pages** (go deeper with →, back with Esc), **sections**, **notes**, **meters** and
+**tables**, and any row can have a `details` command whose output shows in the pane on the right.
+
 The first run copies `lantern.conf` to `~/.config/shadow/lantern.conf`. Change that copy: saved changes show
 at once. Every line is explained in `info/BUILD/lantern-conf.md`.
 

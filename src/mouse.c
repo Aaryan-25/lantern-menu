@@ -39,6 +39,10 @@ static bool wake(void) {
 }
 
 void mouse_move(float wx, float wy) {
+    static float first[2] = { -1, -1 }; static bool moved;   /* the window opening under the pointer isn't a move */
+    if (first[0] < 0) { first[0] = wx; first[1] = wy; return; }
+    if (!moved && fabsf(wx - first[0]) + fabsf(wy - first[1]) < 6) return;
+    moved = true;
     float x, y; to_picture(wx, wy, &x, &y);
     S.mouse[0] = x / S.W; S.mouse[1] = y / S.H; S.mouse_t = now();
     if (wake() || S.alert || S.leaving) return;
@@ -64,7 +68,7 @@ void mouse_click(float wx, float wy, int button) {
         S.tab = h->a; S.page = 0; S.row = 0; S.focus_rows = false; sound("move"); page_change(false, true); break;
     case H_PAGE:
         if (h->a == S.page && !S.focus_rows) { key(SDLK_RIGHT); break; }   /* the open page again: into its rows */
-        S.page = h->a; S.row = 0; S.focus_rows = false; sound("move"); page_change(false, false); break;
+        S.page = h->a; S.row = 0; S.focus_rows = false; sound("move"); page_change(false, false); break;   /* (a sub-page's root too) */
     case H_ROW: set_row(h->a); key(SDLK_RETURN); break;
     case H_CHOICE: {
         set_row(h->a);

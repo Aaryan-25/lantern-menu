@@ -62,6 +62,7 @@ static void tick(void) {
     while (q) {
         Ev *n = q->next;
         if (q->kind == E_CMD) command(q->out);
+        else if (q->kind == E_DETAILS) { Row *r = row_by_idx(q->idx); if (r) got_details(r, q->ok, q->out); }
         else if (q->kind == E_ROWS) got_rows(q->idx, q->ok, q->out);
         else if (q->kind == E_CORNER) { if (q->ok) { char one[128] = ""; sscanf(q->out, "%127[^\n]", one); snprintf(S.corner_text[q->idx], 128, "%s", one); } S.dirty = true; }
         else { Row *r = row_by_idx(q->idx); if (r) { if (q->kind == E_VALUE) got_value(r, q->ok, q->out); else applied(r, q->ok, q->out); } }
@@ -83,6 +84,7 @@ static void tick(void) {
     /* rows and pages that read themselves again every so often; the corners */
     static double live_next;
     if (S.mode == M_PANEL && cur_page() && cur_page()->rows_cmd && cur_page()->every > 0 && t > live_next) { live_next = t + cur_page()->every; load_live_page(cur_page()); }
+    details_tick();
     if (S.mode == M_PANEL) { Page *p = cur_page(); for (int i = 0; p && i < p->nrows; i++) { Live *lv = live(&p->rows[i]); if (p->rows[i].every > 0 && lv->next_read > 0 && t >= lv->next_read && !lv->reading) read_row(&p->rows[i]); } }
     for (int c = 0; c < S.conf->ncorners && c < 8; c++) {
         Corner *cn = &S.conf->corners[c];

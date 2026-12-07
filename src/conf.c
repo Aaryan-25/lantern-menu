@@ -54,7 +54,8 @@ const LookDef LOOK[] = {
 };
 const int NLOOK = sizeof LOOK / sizeof LOOK[0];
 
-static const char *ROW_KINDS[] = { "action", "toggle", "slider", "choice", "text", "show", "link" };
+static const char *ROW_KINDS[] = { "action", "toggle", "slider", "choice", "text", "show", "link",
+                                   "section", "note", "meter", "table" };
 
 const char *conf_path(void) {
     static char p[512];
@@ -189,6 +190,13 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         t->pages = realloc(t->pages, sizeof *t->pages * (t->npages + 1));
         Page *p = &t->pages[t->npages++]; memset(p, 0, sizeof *p);
         snprintf(p->name, sizeof p->name, "%s", rest); snprintf(p->where, sizeof p->where, "%s", where);
+        char *slash = strchr(p->name, '/');                /* page PARENT / NAME: a sub-page */
+        if (slash) {
+            char *n = slash + 1; while (*n == ' ' || *n == '\t') n++;
+            *slash = 0; for (char *e = slash; e > p->name && (e[-1] == ' ' || e[-1] == '\t');) *--e = 0;
+            snprintf(p->parent, sizeof p->parent, "%s", p->name);
+            memmove(p->name, n, strlen(n) + 1);
+        }
         st->page = p; st->row = NULL;
         return;
     }
@@ -256,7 +264,7 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         snprintf(st->page->about, sizeof st->page->about, "%s", rest);
         return;
     }
-    for (int k = 0; k < 7; k++) if (!strcmp(first, ROW_KINDS[k])) {
+    for (int k = 0; k < NKINDS; k++) if (!strcmp(first, ROW_KINDS[k])) {
         if (!st->page) { ERR("%s: a %s row must be inside a page", where, first); return; }
         if (!*rest) { ERR("%s: %s needs a name", where, first); return; }
         Page *p = st->page;
@@ -264,10 +272,17 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         Row *r = &p->rows[p->nrows++]; memset(r, 0, sizeof *r);
         r->kind = k; r->lo = 0; r->hi = 100; r->step = 1;
         snprintf(r->label, sizeof r->label, "%s", rest); snprintf(r->where, sizeof r->where, "%s", where);
+        if (k == K_NOTE) r->help = strdup(rest);        /* a note's words can be longer than a label */
         st->row = r;
         return;
     }
     Row *r = st->row;
+    if (!strcmp(first, "details")) {
+        if (!r) { ERR("%s: `details` belongs to a row", where); return; }
+        if (!*rest) { ERR("%s: `details` needs a command", where); return; }
+        free(r->details); r->details = strdup(rest);
+        return;
+    }
     if (!strcmp(first, "read") || !strcmp(first, "set") || !strcmp(first, "run") || !strcmp(first, "help") || !strcmp(first, "to")) {
         if (!r) { ERR("%s: `%s` belongs to a row: write a row (like `slider Volume`) above it", where, first); return; }
         if (!*rest) { ERR("%s: `%s` needs something after it", where, first); return; }
@@ -332,6 +347,24 @@ static void check_rows(Conf *c) {
         if (r->kind == K_LINK && !r->to) ERR("%s: link %s: needs `to TAB / PAGE`", r->where, r->label);
         if (r->kind == K_CHOICE && r->nmarks && r->nmarks != r->nch) ERR("%s: choice %s: marks and choices go one to one", r->where, r->label);
         if (r->kind == K_TOGGLE && !r->nch) { r->nch = 2; strcpy(r->choices[0], "on"); strcpy(r->choices[1], "off"); }
+        if ((r->kind == K_METER || r->kind == K_TABLE) && !r->read) ERR("%s: %s %s: needs `read COMMAND`", r->where, k, r->label);
+    }
+    /* sub-pages (page PARENT / NAME): the parent must be there, and gets a row that opens it (unless it has one) */
+    for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) {
+        Page *sub = &c->tabs[t].pages[p];
+        if (!sub->parent[0]) continue;
+        Page *par = NULL;
+        for (int q = 0; q < c->tabs[t].npages; q++) if (q != p && !strcasecmp(c->tabs[t].pages[q].name, sub->parent)) par = &c->tabs[t].pages[q];
+        if (!par) { ERR("%s: page %s / %s: there's no page %s in %s", sub->where, sub->parent, sub->name, sub->parent, c->tabs[t].name); sub->parent[0] = 0; continue; }
+        char to[200]; snprintf(to, sizeof to, "%s / %s", c->tabs[t].name, sub->name);
+        bool linked = false;
+        for (int i = 0; i < par->nrows; i++) if (par->rows[i].kind == K_LINK && par->rows[i].to && !strcasecmp(par->rows[i].to, to)) linked = true;
+        if (linked) continue;
+        par->rows = realloc(par->rows, sizeof *par->rows * (par->nrows + 1));
+        Row *r = &par->rows[par->nrows++]; memset(r, 0, sizeof *r);
+        r->kind = K_LINK; r->to = strdup(to); snprintf(r->label, sizeof r->label, "%s", sub->name);
+        snprintf(r->where, sizeof r->where, "%s", sub->where);
+        if (sub->about[0]) r->help = strdup(sub->about);
     }
 }
 
@@ -366,7 +399,7 @@ void conf_free(Conf *c) {
         for (int p = 0; p < c->tabs[t].npages; p++) {
             for (int i = 0; i < c->tabs[t].pages[p].nrows; i++) {
                 Row *r = &c->tabs[t].pages[p].rows[i];
-                free(r->read); free(r->set); free(r->run); free(r->help); free(r->to); free(r->value0);
+                free(r->read); free(r->set); free(r->run); free(r->help); free(r->to); free(r->value0); free(r->details);
             }
             free(c->tabs[t].pages[p].rows); free(c->tabs[t].pages[p].rows_cmd); free(c->tabs[t].pages[p].do_cmd);
         }

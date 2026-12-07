@@ -3,13 +3,17 @@
 #define LANTERN_CONF_H
 #include <stdbool.h>
 
-enum kind { K_ACTION, K_TOGGLE, K_SLIDER, K_CHOICE, K_TEXT, K_SHOW, K_LINK, K_ERROR };
+enum kind { K_ACTION, K_TOGGLE, K_SLIDER, K_CHOICE, K_TEXT, K_SHOW, K_LINK,
+            K_SECTION, K_NOTE, K_METER, K_TABLE,        /* a heading, a paragraph, a bar, columns from a command */
+            K_ERROR };
+#define NKINDS K_ERROR                                   /* the kinds a file can write */
 #define MAXCH 24
 
 typedef struct {
     int kind;
     char label[96], where[64];
     char *read, *set, *run, *help, *to;
+    char *details;                        /* details COMMAND: more about the row, in the pane on the right */
     double lo, hi, step;
     int nch; char choices[MAXCH][48]; int nmarks; char marks[MAXCH][48];
     bool bars, admin, secret;
@@ -20,7 +24,8 @@ typedef struct {
     char *value0;                         /* a live page's row: the value it printed */
 } Row;
 
-typedef struct { char name[64], about[256], where[64]; Row *rows; int nrows; char *rows_cmd, *do_cmd; double every; bool loaded; } Page;   /* rows_cmd: a live page (its rows come from a command) */
+typedef struct { char name[64], about[256], where[64]; Row *rows; int nrows; char *rows_cmd, *do_cmd; double every; bool loaded;
+                 char parent[64]; } Page;   /* rows_cmd: a live page (its rows come from a command); parent: a sub-page's */
 typedef struct { char name[48], where[64]; Page *pages; int npages; bool builtin; } Tab;
 typedef struct { char word[48], action[512]; } Word;
 typedef struct { char name[48]; Word *words; int nwords; } Menu;

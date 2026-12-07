@@ -36,6 +36,10 @@ tab WEAVE                   a big word along the top
 | `text` | the value | | type in place, Enter keeps, Esc cancels | `set` |
 | `show` | the value | | reads it again | `read` |
 | `link` | › | | opens another page | `to` |
+| `section` | a heading over the rows after it | | (you can't stand on it) | |
+| `note` | a paragraph (its words, or what `read` prints) | | (you can't stand on it) | |
+| `meter` | a bar, how full between `range`'s ends, and the number | | reads it again | `read` |
+| `table` | its name, then `read`'s lines in columns (split at `|` or tabs) | | (you can't stand on it) | `read` |
 
 ## Row lines
 | Line | Meaning |
@@ -52,6 +56,7 @@ tab WEAVE                   a big word along the top
 | `admin` | runs with `sudo -n` (or `doas -n`), so it works only where no password is asked |
 | `secret` | a text row whose typing shows as dots. Its value reaches the command only as `$FATE_VALUE`, never in the command line |
 | `to TAB / PAGE` | where a link goes |
+| `details COMMAND` | more about the row: what it prints shows in the pane on the right while the row is chosen, read again every 5 seconds |
 
 **How values are read.** A toggle counts `on`, `yes`, `true`, `1`, `enabled` as on. A slider takes the first
 number in the output. A choice matches a choice by name (ignoring case), or the nearest number if all choices
@@ -106,6 +111,24 @@ tab MINE
       choices 3 7 14 30
 ```
 A row that opens another page: `link Battery settings` + `to WEAVE / Battery`.
+
+## Sub-pages
+```
+tab WEAVE
+  page Wi-Fi
+    toggle  Wi-Fi
+      ...
+  page Wi-Fi / Networks nearby
+    table   Networks
+      read   nmcli -t -f SSID,SIGNAL device wifi list | tr ':' '|'
+```
+`page PARENT / NAME` is a page inside another: it isn't in the list on the left; its parent gets a row with
+its name and › that opens it (unless the parent already has a `link` to it). A line above the rows shows where
+you are (WEAVE › Wi-Fi › Networks nearby), and Esc (or ←) goes back up to the parent.
+
+## The pane on the right
+On a wide screen, the chosen row's name, its `help`, its whole value (when it's too long for the row) and what
+its `details` command prints show on the right. On a narrow screen the help shows at the bottom instead.
 
 ## Splitting it up
 `include ~/.config/shadow/lantern.d/*.conf` reads every file there, in name order, as if written in place. A tab

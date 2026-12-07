@@ -30,10 +30,11 @@ typedef struct {                       /* one row's state while the program runs
     char *value, *pick, *msg, *buf;    /* value in force, value picked, message under it, text being typed */
     bool reading, touched, err, keep;
     double next_read;
+    char *details; bool details_reading; double details_next;   /* its details command's output (the right pane) */
 } Live;
 
 enum { M_MENU, M_PANEL, M_READ };      /* which screen is open */
-enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS, E_CMD };   /* what a finished command was for (E_CMD: words from outside) */
+enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS, E_CMD, E_DETAILS };   /* what a finished command was for (E_CMD: words from outside) */
 
 typedef struct ev { int kind; int idx; bool ok; char *out; struct ev *next; } Ev;
 
@@ -167,6 +168,7 @@ float ui_px(void);                           /* the panel's text size for this s
 float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y, const char *s, RGB col,
                 float px, char anchor, float glow);
 float text_fit(float x, float y, const char *s, RGB col, float px, float maxw, bool scroll);   /* long: scroll or "…" */
+int wrap_text(const char *s, float px, float width, char (*out)[256], int max);
 void rect(int x0, int y0, int x1, int y1, RGB c);
 void drawn_reset(void);
 void drawn_add(const char *s, float x, float y);
@@ -217,6 +219,12 @@ void got_value(Row *r, bool ok, char *out);
 void applied(Row *r, bool ok, char *out);
 void apply_row(Row *r);
 void page_change(bool first, bool tab);      /* tab: the tab changed (sand flies for "tabs" too) */
+bool row_selectable(const Row *r);           /* sections, notes and tables are only there to read */
+int next_row(Page *p, int from, int dir);    /* the next row you can stand on (dir +1 / -1; 0: FROM or after) */
+int next_page(int from, int dir);            /* the next page in the left list (sub-pages aren't there) */
+void panel_up(void);                         /* from a sub-page back to its parent */
+void details_tick(void);                     /* run the chosen row's details command when it's due */
+void got_details(Row *r, bool ok, char *out);
 void open_panel(const char *target);
 unsigned char *panel_picture(void);
 
