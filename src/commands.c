@@ -20,6 +20,8 @@ static void post(int kind, int idx, bool ok, char *out) {
     SDL_Event wake = { .type = SDL_EVENT_USER }; SDL_PushEvent(&wake);
 }
 
+void post_command(char *words) { post(E_CMD, 0, true, words); }
+
 Ev *take_events(void) {
     pthread_mutex_lock(&S.lock); Ev *q = evq; evq = NULL; pthread_mutex_unlock(&S.lock);
     return q;
@@ -89,7 +91,13 @@ void job(int kind, int idx, const char *cmd, bool admin, int timeout, const char
     pthread_attr_destroy(&at);
 }
 
+/* start it and forget it. Two forks: the middle one exits at once and is collected here, so the program that
+   runs belongs to the system, not to us, and never lingers as a "zombie" when it ends */
 void launch(const char *cmd) {
     pid_t p = fork();
-    if (p == 0) { setsid(); signal(SIGPIPE, SIG_DFL); execl("/bin/sh", "sh", "-c", cmd, (char *) NULL); _exit(127); }
+    if (p == 0) {
+        if (fork() == 0) { setsid(); signal(SIGPIPE, SIG_DFL); execl("/bin/sh", "sh", "-c", cmd, (char *) NULL); _exit(127); }
+        _exit(0);
+    }
+    if (p > 0) waitpid(p, NULL, 0);
 }

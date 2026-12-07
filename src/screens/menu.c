@@ -1,10 +1,12 @@
 /* screens/menu.c: the menu. Big words on the left (from `menu` in lantern.conf), the moon on the right.
  * With sand, the words are made of grains (menu_homes); with no sand, they're painted sharp (menu_picture).
  * What a word does is its action in lantern.conf:
+ *   continue               the programs that are open (X11, with wmctrl); hidden when there are none
  *   panel [TAB [/ PAGE]]   open FATE          info [DIR]   open the guide reader
  *   menu NAME              another menu       back         the main menu
  *   run COMMAND            run it and close   anything else: run it as a command and close */
 #include "state.h"
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,15 +60,53 @@ void menu_load_sand(double length, float slow, bool gather) {
     S.sand_goal = 1;
 }
 
+/* CONTINUE: the open programs, from wmctrl (X11 desktops). Each becomes a word; choosing it switches to it.
+   With no wmctrl, or on Wayland, the list is empty and CONTINUE doesn't show. */
+int open_programs(void) {
+    S.nprogs = 0;
+    FILE *p = popen("wmctrl -lx 2>/dev/null", "r");
+    if (!p) return 0;
+    char l[1024];
+    while (fgets(l, sizeof l, p) && S.nprogs < 63) {
+        char id[24], cls[256]; int desk;
+        if (sscanf(l, "%23s %d %255s", id, &desk, cls) < 3 || desk < 0) continue;   /* desk -1: docks and panels */
+        if (strcasestr(cls, "lantern")) continue;                                   /* not ourselves */
+        char *dot = strrchr(cls, '.'); const char *nm = dot ? dot + 1 : cls;          /* firefox.Firefox: FIREFOX */
+        Word *w = &S.progs[S.nprogs];
+        snprintf(w->word, sizeof w->word, "%s", nm);
+        for (char *c = w->word; *c; c++) *c = toupper((unsigned char) *c);
+        snprintf(w->action, sizeof w->action, "focus %s", id);
+        snprintf(S.prog_ids[S.nprogs], sizeof S.prog_ids[0], "%s", id);
+        S.nprogs++;
+    }
+    pclose(p);
+    return S.nprogs;
+}
+
 static Word items[64];
+void show_continue(void) {
+    open_programs();
+    S.in_continue = true;
+    S.nitems = 0;
+    for (int i = 0; i < S.nprogs; i++) items[S.nitems++] = S.progs[i];
+    snprintf(items[S.nitems].word, 48, "BACK"); snprintf(items[S.nitems].action, 512, "back"); S.nitems++;
+    S.items = items; S.sel = 0;
+    menu_load_sand(S.trans_len * 2, 1.0f, false);
+    S.dirty = true;
+}
+
 void show_menu(const char *name, bool gather, int sel) {
-    S.mode = M_MENU;
+    S.mode = M_MENU; S.in_continue = false;
+    int progs = -1;
     Menu *m = conf_menu(S.conf, name); if (!m) m = conf_menu(S.conf, "main");
     S.nitems = 0;
     if (m) {
         snprintf(S.menu_name, sizeof S.menu_name, "%s", m->name);
         for (int i = 0; i < m->nwords && S.nitems < 64; i++) {
-            if (!strncmp(m->words[i].action, "continue", 8)) continue;   /* CONTINUE needs the Lantern desktop */
+            if (!strncmp(m->words[i].action, "continue", 8)) {          /* CONTINUE: only while something is open */
+                if (progs < 0) progs = open_programs();
+                if (!progs) continue;
+            }
             items[S.nitems++] = m->words[i];
         }
     } else snprintf(S.menu_name, sizeof S.menu_name, "main");
@@ -97,7 +137,9 @@ void menu_choose(void) {
     Word *w = &S.items[S.sel];
     S.pulse_t0 = now(); sound("choose");
     const char *a = w->action;
-    if (!strncmp(a, "panel", 5)) open_panel(a[5] ? a + 6 : NULL);
+    if (!strncmp(a, "continue", 8)) show_continue();
+    else if (!strncmp(a, "focus ", 6)) { char m[64]; snprintf(m, sizeof m, "run wmctrl -i -a %.40s", a + 6); leave(m); }
+    else if (!strncmp(a, "panel", 5)) open_panel(a[5] ? a + 6 : NULL);
     else if (!strncmp(a, "info", 4)) open_info(a[4] ? a + 5 : NULL);
     else if (!strncmp(a, "menu ", 5)) show_menu(a + 5, false, 0);
     else if (!strcmp(a, "back")) show_menu("main", false, 0);
@@ -126,5 +168,6 @@ unsigned char *menu_picture(void) {
         float x = (c & 1) ? S.W * 0.97f : S.W * 0.03f, y = (c & 2) ? S.H * 0.95f : S.H * 0.05f;
         draw_text(S.crisp, NULL, S.W, S.H, x, y, S.corner_text[c], S.t_mist, fs, (c & 1) ? 'r' : 'l', 1);
     }
+    if (S.in_continue) draw_text(S.crisp, NULL, S.W, S.H, S.W * 0.09f, S.H * 0.92f, "Enter: go to it    Delete: close it    Esc: back", S.t_mist, fs, 'l', 1);
     return S.crisp;
 }

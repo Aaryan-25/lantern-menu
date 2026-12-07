@@ -1,6 +1,7 @@
 /* keys.c: the only place that decides what a key does. One part per screen:
  *   red alert   Enter or Space three times clears it
- *   menu        up/down (or W S, K J, Tab) move, Enter/Space/right choose, the back key goes back or quits
+ *   menu        up/down (or W S, K J, Tab) move, Enter/Space/right choose, the back key goes back or closes;
+ *               in CONTINUE's list, the close key (Delete) closes that program
  *   INFO        handed to read_key (screens/info.c)
  *   FATE        Q E tabs, up/down move, right/Enter open a page, left/right pick, Enter apply, back key back
  *   anywhere    B or I turns the paper over: shadow <-> negative (yinyang.c)
@@ -37,9 +38,13 @@ static void menu_key(SDL_Keycode k, bool back) {
     if (k == SDLK_UP || k == SDLK_W || k == SDLK_K) { if (S.nitems) { S.sel = (S.sel - 1 + S.nitems) % S.nitems; menu_load_sand(0.45, 0.25f, false); sound("move"); } }
     else if (k == SDLK_DOWN || k == SDLK_S || k == SDLK_J || k == SDLK_TAB) { if (S.nitems) { S.sel = (S.sel + 1) % S.nitems; menu_load_sand(0.45, 0.25f, false); sound("move"); } }
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE || k == SDLK_RIGHT) menu_choose();
+    else if (S.in_continue && is_key(k, L("close_key")) && S.sel < S.nprogs) {   /* close that program */
+        char cmd[96]; snprintf(cmd, sizeof cmd, "wmctrl -i -c %s", S.prog_ids[S.sel]); launch(cmd);
+        SDL_Delay(200); show_continue(); if (!S.nprogs) show_menu("main", false, 0);
+    }
     else if (back) {
-        if (strcasecmp(S.menu_name, "main")) show_menu("main", false, 0);   /* from SLUMBER (or any menu) to the main one */
-        else leave("quit");                                                  /* from the main menu: close */
+        if (S.in_continue || strcasecmp(S.menu_name, "main")) show_menu("main", false, 0);   /* back to the main menu */
+        else leave("quit");                                  /* from the main menu: close (or hide, in the background) */
     }
     S.dirty = true;
 }

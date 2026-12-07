@@ -62,10 +62,11 @@ are numbers. A show row shows the whole output on one line.
 its error is shown in red. A read may take 8 seconds, a change 60, then it's stopped.
 
 ## Look
-Under `look`, one line per setting: `face`, `animations`, `drift`, `dust`, `transitions`, `transition_speed`,
+Under `look`, one line per setting: `face`, `drawing` (auto, plain), `animations`, `drift`, `dust`, `transitions`, `transition_speed`,
 `lamp`, `lamp_size`, `lamp_glow`, `lamp_speed`, `ring`, `shine`, `diamond`, `picture`, `idle`, `waking`,
 `night_light`, `sounds`, `sound_volume`, `red_alert`, `smoothness`, `font`, `font_size`, and the colours
-`void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The MIMIC tab lists every choice.
+`void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The MIMIC tab lists every choice. `transitions` is everywhere, tabs or off. `picture` is `moon`, the path of
+a PNG or JPEG, or `run COMMAND` (a script that prints a picture's path).
 
 ## The menu
 ```
@@ -78,8 +79,8 @@ menu SLUMBER                 another menu, opened by `menu SLUMBER`
   word  SLEEP     run systemctl suspend
   word  BACK      back
 ```
-A word's action: `panel`, `info`, `menu NAME`, `back`, `quit`, or `run COMMAND` (the menu closes and the
-command runs). Quote words with spaces: `word "SWITCH OFF" run systemctl poweroff`.
+A word's action: `continue` (your open programs; shown only when there are some), `panel`, `info`,
+`menu NAME`, `back`, `quit`, or `run COMMAND` (the menu closes and the command runs). Quote words with spaces: `word "SWITCH OFF" run systemctl poweroff`.
 
 ## Corners
 ```

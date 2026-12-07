@@ -16,11 +16,18 @@ On older systems, build SDL3 from github.com/libsdl-org/SDL (cmake) first.
 
 ```
 ./lantern-menu                     the menu
+./lantern-menu --daemon            stay running, hidden: then ./lantern-menu shows it at once
+./lantern-menu --send hide         tell the running one (show, fate ..., hide, reload, quit)
 ./lantern-menu fate WEAVE / Sound  straight to a page of FATE
 ./lantern-menu --check             every mistake in lantern.conf, with its line
 ./lantern-menu --set Volume 40     change a row without opening anything
 make install                       to /usr/local (PREFIX=... to change)
 ```
+Bind a key (the Windows key, say) to `lantern-menu` in your desktop's keyboard settings. Turn on
+**MIMIC → Starting → Start with my computer** and it starts hidden at log-in, so the key opens it at once.
+Keys, the mouse (hover, click, right click for back, the wheel) and **B** to turn the paper over
+(black ↔ white) all work everywhere. **CONTINUE** lists your open programs on X11 desktops with `wmctrl`.
+
 The first run copies `lantern.conf` to `~/.config/shadow/lantern.conf`. Change that copy: saved changes show
 at once. Every line is explained in `info/BUILD/lantern-conf.md`.
 
@@ -30,6 +37,9 @@ src/
 ├── main.c          start-up, and the loop: keys → tick (update) → render (draw)
 ├── state.h         everything the program remembers (S), and who offers which functions
 ├── keys.c          what every key does, on every screen
+├── mouse.c         the mouse: screens note their clickable spots, this finds the one under the pointer
+├── yinyang.c       B: turn the paper over (shadow ↔ negative), with a fade
+├── daemon.c        staying in the background; --send; showing and hiding the window
 ├── look.c          the `look` settings → colours, sizes, speeds
 ├── commands.c      the only place that runs other programs (in threads, with time limits)
 ├── sound.c         the soft move / choose tones
@@ -38,6 +48,7 @@ src/
 │   ├── menu.c      the menu and SLUMBER
 │   ├── panel.c     FATE: tabs, pages, rows
 │   ├── info.c      the guide reader
+│   ├── picture.c   the picture on the right (moon, an image, or a script's picture)
 │   └── alert.c     red alert
 └── draw/           HOW to show it
     ├── text.c      letters
@@ -46,7 +57,7 @@ src/
     └── plain.c     showing it plain, with SDL's own 2D drawing (no GPU needed)
 ```
 Three rules keep bugs easy to find: screens never touch the GPU; only `commands.c` runs programs; only
-`keys.c` reads keys. `look.c` decides how much sand; `main.c` decides sand or plain at start.
+`keys.c` reads keys (and `mouse.c` the mouse). `look.c` decides how much sand; `main.c` decides sand or plain at start.
 
 ## Sand or plain
 It picks by itself. When the graphics chip offers OpenGL ES 3.0 (any PC from about 2011, a Pi 4/5), you get

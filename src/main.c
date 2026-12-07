@@ -35,13 +35,15 @@ const char *base_dir(void) { const char *b = SDL_GetBasePath(); return b ? b : "
 
 /* ------------------------------------------------------------------ what to open */
 void command(const char *cmd) {
-    if (!strcmp(cmd, "show") || !strcmp(cmd, "menu")) show_menu("main", !strcmp(L("waking"), "gather"), 0);
-    else if (!strcasecmp(cmd, "slumber")) show_menu("SLUMBER", false, 0);
-    else if (!strncmp(cmd, "fate", 4) || !strncmp(cmd, "panel", 5)) { const char *t = strchr(cmd, ' '); open_panel(t ? t + 1 : NULL); }
-    else if (!strncmp(cmd, "info", 4)) open_info(cmd[4] ? cmd + 5 : NULL);
-    else if (!strncmp(cmd, "alert", 5)) { free(S.alert); S.alert = strdup(cmd[5] ? cmd + 6 : "Red alert"); S.alert_presses = 0; S.dirty = true; }
-    else if (!strcmp(cmd, "reload")) { load(); apply_look(); S.dirty = true; }
-    else if (!strcmp(cmd, "hide") || !strcmp(cmd, "quit")) leave("quit");
+    if (!*cmd || !strcmp(cmd, "show") || !strcmp(cmd, "menu")) { bool was = S.shown; window_show(); show_menu("main", !was && !strcmp(L("waking"), "gather"), 0); }
+    else if (!strcasecmp(cmd, "slumber")) { window_show(); show_menu("SLUMBER", false, 0); }
+    else if (!strncmp(cmd, "fate", 4) || !strncmp(cmd, "panel", 5)) { window_show(); const char *t = strchr(cmd, ' '); open_panel(t ? t + 1 : NULL); }
+    else if (!strncmp(cmd, "info", 4)) { window_show(); open_info(cmd[4] ? cmd + 5 : NULL); }
+    else if (!strcmp(cmd, "continue")) { window_show(); show_menu("main", false, 0); show_continue(); }
+    else if (!strncmp(cmd, "alert", 5)) { window_show(); free(S.alert); S.alert = strdup(cmd[5] ? cmd + 6 : "Red alert"); S.alert_presses = 0; S.dirty = true; }
+    else if (!strcmp(cmd, "reload")) { load(); apply_look(); restyle(); }
+    else if (!strcmp(cmd, "hide")) { if (S.shown) leave("hide"); }
+    else if (!strcmp(cmd, "quit")) S.quit = true;                /* really stop, even in the background */
 }
 
 /* the look changed: show the open screen again in the new look */
@@ -58,7 +60,8 @@ static void tick(void) {
     Ev *q = take_events();
     while (q) {
         Ev *n = q->next;
-        if (q->kind == E_ROWS) got_rows(q->idx, q->ok, q->out);
+        if (q->kind == E_CMD) command(q->out);
+        else if (q->kind == E_ROWS) got_rows(q->idx, q->ok, q->out);
         else if (q->kind == E_CORNER) { if (q->ok) { char one[128] = ""; sscanf(q->out, "%127[^\n]", one); snprintf(S.corner_text[q->idx], 128, "%s", one); } S.dirty = true; }
         else { Row *r = row_by_idx(q->idx); if (r) { if (q->kind == E_VALUE) got_value(r, q->ok, q->out); else applied(r, q->ok, q->out); } }
         free(q->out); free(q); q = n;
@@ -100,7 +103,7 @@ static void tick(void) {
         alert_check = t + 1;
         FILE *f = fopen(af, "r");
         if (f) { char a[300] = ""; if (fgets(a, sizeof a, f)) a[strcspn(a, "\n")] = 0; fclose(f);
-                 if (*a) { S.alert = strdup(a); S.alert_presses = 0; S.dirty = true; } }
+                 if (*a) { S.alert = strdup(a); S.alert_presses = 0; S.dirty = true; window_show(); } }
     }
     /* idle: the words blow away */
     const char *idle = L("idle");
@@ -109,8 +112,8 @@ static void tick(void) {
     double fly = fmin(1, (t - S.fly_t0) / S.fly_len);
     if (S.leaving && (fly >= 1 || !S.sandy)) {
         S.leaving = false;
+        window_done();                                        /* hide first, so what runs next can take the screen */
         if (!strncmp(S.after, "run ", 4)) launch(S.after + 4);
-        S.quit = true;
     }
     /* fades between the sand and the sharp picture */
     S.erase += (S.erase_goal - S.erase) * (S.erase_goal > 0 ? 0.012f : 0.05f);
@@ -159,7 +162,7 @@ static bool open_window(void) {
     if (!want_plain) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-        S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
+        S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS | (S.daemon ? SDL_WINDOW_HIDDEN : 0));
         if (S.win && (S.gl = SDL_GL_CreateContext(S.win))) {
             SDL_GL_SetSwapInterval(1);
             return sand_init();
@@ -168,7 +171,7 @@ static bool open_window(void) {
         if (S.win) SDL_DestroyWindow(S.win);
     }
     S.plain = true;
-    S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_BORDERLESS);
+    S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_BORDERLESS | (S.daemon ? SDL_WINDOW_HIDDEN : 0));
     if (!S.win) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return false; }
     return plain_init();
 }
@@ -215,11 +218,19 @@ static int command_line(int argc, char **argv) {             /* returns -1 to go
         if (conf_write_look(conf_path(), argv[2], argv[3]) != 0) { fprintf(stderr, "couldn't write %s\n", conf_path()); return 1; }
         printf("%s = %s\n", argv[2], argv[3]); return 0;
     }
+    if (argc > 1 && !strcmp(argv[1], "--send")) {             /* tell the running one */
+        char msg[1024] = "";
+        for (int i = 2; i < argc; i++) { if (i > 2) strcat(msg, " "); strncat(msg, argv[i], sizeof msg - strlen(msg) - 2); }
+        if (daemon_send(*msg ? msg : "show")) return 0;
+        fprintf(stderr, "lantern-menu isn't running in the background (start it with: lantern-menu --daemon)\n"); return 1;
+    }
     if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) {
         puts("lantern-menu: a sand menu and the FATE settings panel, all from lantern.conf.\n"
              "  lantern-menu                      the menu\n"
              "  lantern-menu fate [TAB [/ PAGE]]  straight into FATE\n"
-             "  lantern-menu slumber | info | alert TEXT\n"
+             "  lantern-menu slumber | info | continue | alert TEXT\n"
+             "  lantern-menu --daemon             stay running, hidden; running lantern-menu again shows it at once\n"
+             "  lantern-menu --send WORDS         tell the running one: show, fate ..., hide, reload, quit\n"
              "  lantern-menu --check              every mistake in lantern.conf\n"
              "  lantern-menu --get ROW | --set ROW VALUE | --look KEY [VALUE]\n"
              "lantern.conf: $LANTERN_CONF, or ~/.config/shadow/lantern.conf (made from the starter file the first time)");
@@ -231,10 +242,17 @@ static int command_line(int argc, char **argv) {             /* returns -1 to go
 /* ------------------------------------------------------------------ start, then the loop */
 int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
+    char self[700]; snprintf(self, sizeof self, "%slantern-menu", base_dir()); setenv("LANTERN_SELF", self, 1);   /* for rows */
     int done = command_line(argc, argv);
     if (done >= 0) return done;
+    int first = 1;
+    if (argc > 1 && !strcmp(argv[1], "--daemon")) { S.daemon = true; first = 2; }
     char start[1024] = "";                                    /* lantern-menu fate WEAVE / Sound: what to open first */
-    for (int i = 1; i < argc; i++) { if (i > 1) strcat(start, " "); strncat(start, argv[i], sizeof start - strlen(start) - 2); }
+    for (int i = first; i < argc; i++) { if (i > first) strcat(start, " "); strncat(start, argv[i], sizeof start - strlen(start) - 2); }
+    if (daemon_send(*start ? start : "show")) {               /* one is already running: it shows (or opens there) */
+        if (S.daemon) fprintf(stderr, "lantern-menu is already running in the background\n");
+        return 0;
+    }
 
     srand((unsigned) time(NULL));
     pthread_mutex_init(&S.lock, NULL);
@@ -250,7 +268,8 @@ int main(int argc, char **argv) {
     S.t0 = now(); S.fly_len = 1; S.pulse_t0 = -99; S.last_key = now(); S.light = 1;
     S.lamp[0] = 0.1f; S.lamp[1] = 0.4f;
     apply_look();
-    S.shown = true;
+    daemon_listen();
+    S.shown = !S.daemon;                                      /* in the background it starts hidden */
     show_menu("main", !strcmp(L("waking"), "gather"), 0);
     if (*start) command(start);
 
@@ -279,6 +298,7 @@ int main(int argc, char **argv) {
             }
         }
         tick();
+        if (!S.shown) { SDL_WaitEventTimeout(NULL, 250); continue; }   /* hidden: sleep until told something */
         render();
         if (shot && now() >= shot_at) {
             if (S.plain) plain_shot(shot); else sand_shot(shot);

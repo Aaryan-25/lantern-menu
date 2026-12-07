@@ -33,7 +33,7 @@ typedef struct {                       /* one row's state while the program runs
 } Live;
 
 enum { M_MENU, M_PANEL, M_READ };      /* which screen is open */
-enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS };   /* what a finished command was for */
+enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS, E_CMD };   /* what a finished command was for (E_CMD: words from outside) */
 
 typedef struct ev { int kind; int idx; bool ok; char *out; struct ev *next; } Ev;
 
@@ -51,6 +51,7 @@ typedef struct {
     int slow_steps;                                    /* times AUTO stepped down because frames were slow */
     int W, H;
     bool shown, quit;
+    bool daemon;                       /* running in the background: closing only hides (daemon.c) */
     /* lantern.conf */
     Conf *conf; char path[512];
     time_t mtimes[16];
@@ -94,6 +95,8 @@ typedef struct {
     int mode;
     char menu_name[48];
     Word *items; int nitems; int sel;
+    bool in_continue;                  /* the menu is CONTINUE's list of open programs */
+    Word progs[64]; char prog_ids[64][24]; int nprogs;
     int tab, page, row; bool focus_rows;
     char footer[256];
     char *alert; int alert_presses;
@@ -124,6 +127,14 @@ bool run_cmd(const char *cmd, bool admin, int timeout, const char *value, char *
 void job(int kind, int idx, const char *cmd, bool admin, int timeout, const char *value);   /* in a thread */
 void launch(const char *cmd);                /* start it and forget it */
 Ev *take_events(void);                       /* the commands that finished since last time */
+void post_command(char *words);              /* words from outside (daemon.c), done on the next frame */
+
+/* daemon.c */
+bool daemon_send(const char *words);         /* to the one already running; false if none is */
+bool daemon_listen(void);
+void window_show(void);
+void window_hide(void);
+void window_done(void);                      /* hide (in the background) or close */
 
 /* yinyang.c */
 void yinyang_flip(void);                     /* B: turn the paper over (shadow <-> negative) */
@@ -183,6 +194,8 @@ float menu_px(void);
 void menu_load_sand(double length, float slow, bool gather);
 void show_menu(const char *name, bool gather, int sel);
 void menu_choose(void);
+void show_continue(void);
+int open_programs(void);
 void leave(const char *then);
 unsigned char *menu_picture(void);
 
