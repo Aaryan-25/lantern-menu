@@ -84,6 +84,9 @@ static void tick(void) {
         Corner *cn = &S.conf->corners[c];
         if (t >= S.corner_next[cn->corner]) { S.corner_next[cn->corner] = t + (cn->every > 0 ? cn->every : 3600); job(E_CORNER, cn->corner, cn->cmd, false, 8, NULL); }
     }
+    /* a long label is sliding: paint again, 30 times a second */
+    static double last_slide;
+    if (S.scrolling && t - last_slide > 1.0 / 30) { last_slide = t; S.dirty = true; }
     /* tests: what the last picture said */
     if (access("/tmp/lantern-menu-dump-now", F_OK) == 0) {
         unlink("/tmp/lantern-menu-dump-now");

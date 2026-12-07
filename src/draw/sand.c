@@ -155,40 +155,6 @@ void scattered(float *out, int n, float wide) {
     for (int k = 0; k < n; k++) { out[k * 3] = (frand() - 0.5f) * wide + 0.5f; out[k * 3 + 1] = (frand() - 0.5f) * wide + 0.5f; out[k * 3 + 2] = 0; }
 }
 
-/* the picture on the right: your own, or the moon (from the old Golem) */
-void make_scene(void) {
-    int w = S.W / 2, h = S.H / 2;
-    float *a = calloc((size_t) w * h, sizeof *a);
-    int bw = (int) (w * 0.42), bh = (int) (h * 0.8);
-    const char *p = L("picture");
-    int pw = 0, ph = 0; float *pic = NULL;
-    if (strcmp(p, "moon")) {
-        int iw, ih, ch;
-        unsigned char *im = stbi_load(p[0] == '~' && getenv("HOME") ? p : p, &iw, &ih, &ch, 1);
-        if (im) {
-            float s = fminf((float) bw / iw, (float) bh / ih); pw = (int) (iw * s); ph = (int) (ih * s);
-            pic = calloc((size_t) pw * ph, sizeof *pic);
-            for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++) pic[y * pw + x] = im[(int) (y / s) * iw + (int) (x / s)] / 255.0f;
-            stbi_image_free(im);
-        }
-    }
-    if (!pic) {
-        int s = bw < bh ? bw : bh; pw = ph = s; pic = calloc((size_t) s * s, sizeof *pic);
-        for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) {
-            float x = -1 + 2.0f * i / (s - 1), y = -1 + 2.0f * j / (s - 1);
-            float r = hypotf(x, y) / 0.8f, z = sqrtf(fmaxf(0, 1 - r * r));
-            pic[j * s + i] = r < 1 ? 0.05f + 0.95f * powf(fmaxf(0, fminf(1, -0.5f * x + 0.4f * y + 0.7f * z)), 0.8f) : 0;
-        }
-    }
-    int top = (h - ph) / 2, left = (int) (w * 0.53) + (bw - pw) / 2;
-    for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++)
-        if (top + y >= 0 && top + y < h && left + x >= 0 && left + x < w) a[(top + y) * w + left + x] = pic[y * pw + x];
-    free(pic);
-    if (!S.scene) S.scene = calloc(N_PIC * 3, sizeof *S.scene);
-    if (S.sandy) homes(a, w, h, N_PIC, S.scene); else memset(S.scene, 0, sizeof *S.scene * N_PIC * 3);
-    free(a);
-}
-
 /* ------------------------------------------------------------------ sending grains on their way */
 void load_grains(const float *from, const float *to, double length, float slow, float layer0) {
     float *buf = malloc(sizeof *buf * N_ALL * 8);

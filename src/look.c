@@ -45,6 +45,6 @@ void apply_look(void) {
     S.red = !strcmp(L("red_alert"), "dark-red") ? (RGB){ 150, 20, 20 } : S.t_pale;
     const char *fsz = L("font_size"); S.font_scale = !strcmp(fsz, "small") ? 0.85f : !strcmp(fsz, "big") ? 1.2f : !strcmp(fsz, "huge") ? 1.45f : 1.0f;
     fonts();
-    make_scene();
+    make_picture();
     S.dirty = true;
 }

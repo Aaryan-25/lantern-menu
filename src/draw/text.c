@@ -77,12 +77,15 @@ float ui_px(void) {
 
 /* what the last picture said, for tests */
 static char drawn_now[32768], drawn_last[32768];
-void drawn_reset(void) { memcpy(drawn_last, drawn_now, sizeof drawn_now); drawn_now[0] = 0; }
+void drawn_reset(void) { memcpy(drawn_last, drawn_now, sizeof drawn_now); drawn_now[0] = 0; S.scrolling = false; }
 void drawn_add(const char *s, float x, float y) {
     size_t n = strlen(drawn_now);
     if (n < sizeof drawn_now - 300) snprintf(drawn_now + n, sizeof drawn_now - n, "%d,%d %s\n", (int) x, (int) y, s);
 }
 const char *drawn_text(void) { return drawn_now[0] ? drawn_now : drawn_last; }
+
+/* letters are only drawn between these two x positions (text_fit sets them while it draws) */
+static float clip0 = -1e9f, clip1 = 1e9f;
 
 /* draw text into an RGBA (or one-channel gray when gray != NULL) picture. anchor: 'l' left, 'r' right, 'c' centre;
    y is the middle of the line. returns the right edge. */
@@ -105,7 +108,7 @@ float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y
         for (int j = 0; j < gh; j++) {
             int yy = oy + j; if (yy < 0 || yy >= H) continue;
             for (int i = 0; i < gw; i++) {
-                int xx = ox + i; if (xx < 0 || xx >= W) continue;
+                int xx = ox + i; if (xx < 0 || xx >= W || xx < clip0 || xx >= clip1) continue;
                 float a = bm[j * gw + i] / 255.0f; if (a <= 0) continue;
                 if (gray) { float *g = &gray[yy * W + xx]; float v = a * glow; if (v > *g) *g = v; }
                 else {
@@ -124,6 +127,36 @@ float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y
         x += sc * adv; prev = cp; pf = f;
     }
     return x;
+}
+
+/* text that must stay within MAXW pixels from x. If it's longer: with scroll, it slides slowly to its end and
+   back, pausing at each end (and the screen is painted again while it moves); without, it's cut with "…". */
+float text_fit(float x, float y, const char *s, RGB col, float px, float maxw, bool scroll) {
+    if (maxw <= px) return x;
+    float w = text_width(s, px);
+    if (w <= maxw) return draw_text(S.crisp, NULL, S.W, S.H, x, y, s, col, px, 'l', 1);
+    if (!scroll) {
+        char cut[512]; snprintf(cut, sizeof cut, "%s", s);
+        size_t n = strlen(cut);
+        while (n > 0) {
+            do n--; while (n > 0 && (cut[n] & 0xC0) == 0x80);      /* one whole letter less */
+            char tmp[520]; snprintf(tmp, sizeof tmp, "%.*s…", (int) n, cut);
+            if (text_width(tmp, px) <= maxw) return draw_text(S.crisp, NULL, S.W, S.H, x, y, tmp, col, px, 'l', 1);
+        }
+        return x;
+    }
+    float over = w - maxw, speed = 40.0f, pause = 1.2f;              /* pixels a second; seconds at each end */
+    float trip = over / speed, cycle = 2 * (trip + pause);
+    float t = fmodf((float) (now() - S.t0), cycle), off;
+    if (t < pause) off = 0;
+    else if (t < pause + trip) off = (t - pause) * speed;
+    else if (t < 2 * pause + trip) off = over;
+    else off = over - (t - 2 * pause - trip) * speed;
+    S.scrolling = true;
+    clip0 = x; clip1 = x + maxw;
+    draw_text(S.crisp, NULL, S.W, S.H, x - off, y, s, col, px, 'l', 1);
+    clip0 = -1e9f; clip1 = 1e9f;
+    return x + maxw;
 }
 
 /* a filled box on the sharp picture (underlines, the chosen row's band, slider bars) */

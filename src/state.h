@@ -65,10 +65,12 @@ typedef struct {
     /* the sharp picture each screen paints (screens/) */
     unsigned char *crisp;              /* W*H*4 RGBA */
     bool dirty;                        /* the picture must be painted again */
+    bool scrolling;                    /* a long label is sliding, so keep painting (text_fit) */
     /* the sand (sand.c) */
     GLuint prog, lamp_prog, quad_prog, tint_prog, vao, vbo, empty_vao, crisp_tex;
     float *grains_cur;                 /* where the word and picture grains are going: (N_WORDS+N_PIC)*3 */
     float seeds[N_ALL], dust[N_DUST * 3];
+    float *pic; int pic_w, pic_h;      /* the picture on the right, grey 0..1, half the screen's size (picture.c) */
     float *scene;                      /* the picture's grains */
     float *panel_homes;
     double t0, fly_t0, fly_len, slow, crisp_wait;
@@ -128,6 +130,7 @@ float text_width(const char *s, float px);
 float ui_px(void);                           /* the panel's text size for this screen */
 float draw_text(unsigned char *rgba, float *gray, int W, int H, float x, float y, const char *s, RGB col,
                 float px, char anchor, float glow);
+float text_fit(float x, float y, const char *s, RGB col, float px, float maxw, bool scroll);   /* long: scroll or "…" */
 void rect(int x0, int y0, int x1, int y1, RGB c);
 void drawn_reset(void);
 void drawn_add(const char *s, float x, float y);
@@ -150,7 +153,6 @@ void sand_render(void);
 void sand_shot(const char *path);            /* save the screen as a .ppm (tests) */
 void homes(const float *img, int w, int h, int n, float *out);
 void scattered(float *out, int n, float wide);
-void make_scene(void);
 void load_grains(const float *from, const float *to, double length, float slow, float layer0);
 
 /* screens/menu.c */
@@ -186,6 +188,10 @@ void info_list(void);
 void info_load(void);
 void read_key(SDL_Keycode k, bool back);
 unsigned char *read_picture(void);
+
+/* screens/picture.c */
+void make_picture(void);                     /* (again) after the look changes */
+void paint_picture(unsigned char *rgba);     /* onto a sharp picture, when there's no sand */
 
 /* screens/alert.c */
 unsigned char *alert_picture(void);

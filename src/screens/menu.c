@@ -116,6 +116,7 @@ unsigned char *menu_picture(void) {
         draw_text(S.crisp, NULL, S.W, S.H, S.W * 0.09f, y, S.items[i].word, on ? S.t_pale : S.t_mist, menu_px(), 'l', 1);
         if (on && S.diamond) diamond(S.crisp, NULL, S.W, S.H, S.W * 0.09f - menu_px() * 0.95f, y, menu_px() * 0.22f, S.t_pale);
     }
+    if (!S.sandy) paint_picture(S.crisp);                 /* with sand, the picture is made of grains instead */
     float fs = fmaxf(12, S.H / 60.0f);
     for (int c = 0; c < 4; c++) if (S.corner_text[c][0]) {
         float x = (c & 1) ? S.W * 0.97f : S.W * 0.03f, y = (c & 2) ? S.H * 0.95f : S.H * 0.05f;

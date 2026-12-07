@@ -28,7 +28,7 @@ const LookDef LOOK[] = {
     { "ring", { "on", "off" }, "Ring when choosing", "A ring of light rolls out when you press Enter." },
     { "shine", { "on", "off" }, "Letters shine near the lamp", "Letters close to the light glow brighter." },
     { "diamond", { "on", "off" }, "Diamond mark", "The carved diamond beside the chosen word." },
-    { "picture", { "moon" }, "Picture on the right", "The moon, or the path of your own picture (PNG)." },
+    { "picture", { "moon" }, "Picture on the right", "MOON, the path of your own picture (PNG or JPEG), or run COMMAND: a script that prints a picture's path." },
     { "idle", { "5", "1", "2", "10", "15", "30", "never" }, "Idle blow-away (minutes)",
       "After this long without a key, the words blow away. Any key brings them back." },
     { "waking", { "gather", "appear" }, "Waking up", "GATHER: the words gather out of sand. APPEAR: they just show." },

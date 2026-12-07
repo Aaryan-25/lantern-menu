@@ -344,7 +344,7 @@ unsigned char *panel_picture(void) {
     for (int i = ptop; i < tab->npages && i < ptop + vis; i++) {
         int y = y0 + (i - ptop) * LH; bool on = i == S.page;
         if (on && !S.focus_rows) rect(LX - 10, y - LH / 2 + 2, RX - 30, y + LH / 2 - 2, S.t_shade);
-        draw_text(S.crisp, NULL, W, H, LX + (on ? 22 : 0), y, tab->pages[i].name, on ? S.t_pale : S.t_mist, f, 'l', 1);
+        text_fit(LX + (on ? 22 : 0), y, tab->pages[i].name, on ? S.t_pale : S.t_mist, f, RX - 34 - (LX + (on ? 22 : 0)), on && !S.focus_rows);
         if (on && S.diamond) diamond(S.crisp, NULL, W, H, LX + 6, y, f * 0.22f, S.t_pale);
     }
     Page *page = cur_page();
@@ -357,19 +357,19 @@ unsigned char *panel_picture(void) {
             int y = y0 + (i - top) * LH; bool on = i == S.row && S.focus_rows;
             if (on) { rect(RX - 14, y - LH / 2 + 2, W - M + 10, y + LH / 2 - 2, S.t_shade); draw_text(S.crisp, NULL, W, H, RX - 4, y, "›", S.t_pale, f, 'l', 1); }
             RGB lc = r->kind == K_ERROR ? S.red : on ? S.t_pale : r->kind == K_SHOW ? S.t_mist : S.t_text;
-            draw_text(S.crisp, NULL, W, H, RX + 14, y, r->label, lc, f, 'l', 1);
+            text_fit(RX + 14, y, r->label, lc, f, VX - 24 - (RX + 14), on);
             /* the value, on the row itself */
             RGB vc = on ? S.t_pale : S.t_text;
             if (lv->buf) {
                 char shown[600]; if (r->secret) { size_t k = 0; for (const char *p = lv->buf; *p && k < 590; p++) if ((*p & 0xC0) != 0x80) { memcpy(shown + k, "•", 3); k += 3; } shown[k] = 0; } else snprintf(shown, sizeof shown, "%s", lv->buf);
                 strcat(shown, "▏"); draw_text(S.crisp, NULL, W, H, VX, y, shown, S.t_pale, f, 'l', 1);
             } else if (r->kind == K_ACTION || r->kind == K_ERROR) {
-                if (r->value0 && *r->value0) draw_text(S.crisp, NULL, W, H, VX, y, r->value0, on ? S.t_pale : S.t_text, f, 'l', 1);
+                if (r->value0 && *r->value0) text_fit(VX, y, r->value0, on ? S.t_pale : S.t_text, f, W - M - VX, on);
             } else if (r->kind == K_LINK) { draw_text(S.crisp, NULL, W, H, VX, y, "›", S.t_mist, f, 'l', 1);
             } else if (r->secret) { draw_text(S.crisp, NULL, W, H, VX, y, lv->value ? "••••••" : "", S.t_mist, f, 'l', 1);
             } else if (r->kind == K_SHOW || r->kind == K_TEXT) {
-                char v[64]; snprintf(v, sizeof v, "%.60s", lv->value ? lv->value : lv->reading ? "…" : "");
-                draw_text(S.crisp, NULL, W, H, VX, y, v, on ? S.t_pale : r->kind == K_TEXT ? S.t_text : S.t_mist, f, 'l', 1);
+                const char *v = lv->value ? lv->value : lv->reading ? "…" : "";
+                text_fit(VX, y, v, on ? S.t_pale : r->kind == K_TEXT ? S.t_text : S.t_mist, f, W - M - VX, on);
             } else if (r->kind == K_SLIDER) {
                 double v = lv->pick ? atof(lv->pick) : r->lo, fr = (v - r->lo) / (r->hi - r->lo);
                 int w = (int) ((W - M - VX) * 0.55f);
@@ -411,7 +411,7 @@ unsigned char *panel_picture(void) {
         S.lamp_row[0] = S.focus_rows ? RX - 4 : LX - 2;
         S.lamp_row[1] = S.focus_rows ? y0 + (S.row - top) * LH : y0 + (S.page - ptop) * LH;
     }
-    if (help && *help) { char h[200]; snprintf(h, sizeof h, "%.190s", help); draw_text(S.crisp, NULL, W, H, M, H * 0.86f, h, help_err ? S.red : S.t_mist, fs, 'l', 1); }
+    if (help && *help) text_fit(M, H * 0.86f, help, help_err ? S.red : S.t_mist, fs, W - 2 * M, true);
     const char *foot = *S.footer ? S.footer : !S.focus_rows ? "Q E tabs    ↑↓ move    → open    Esc menu" : "Q E tabs    ↑↓ move    ←→ pick    Enter apply    Esc back";
     draw_text(S.crisp, NULL, W, H, M, H * 0.92f, foot, S.t_pale, fs, 'l', 1);
     return S.crisp;
