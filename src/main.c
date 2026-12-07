@@ -35,12 +35,15 @@ const char *base_dir(void) { const char *b = SDL_GetBasePath(); return b ? b : "
 
 /* ------------------------------------------------------------------ what to open */
 void command(const char *cmd) {
-    if (!*cmd || !strcmp(cmd, "show") || !strcmp(cmd, "menu")) { bool was = S.shown; window_show(); show_menu("main", !was && !strcmp(L("waking"), "gather"), 0); }
+    if (!*cmd || !strcmp(cmd, "show") || !strcmp(cmd, "menu")) {
+        bool was = S.shown; window_show(); show_menu("main", !was && !strcmp(L("waking"), "gather"), 0);
+        if (!was) picture_refresh();                          /* a script picture: fresh each time the menu opens */
+    }
     else if (!strcasecmp(cmd, "slumber")) { window_show(); show_menu("SLUMBER", false, 0); }
     else if (!strncmp(cmd, "fate", 4) || !strncmp(cmd, "panel", 5)) { window_show(); const char *t = strchr(cmd, ' '); open_panel(t ? t + 1 : NULL); }
     else if (!strncmp(cmd, "info", 4)) { window_show(); open_info(cmd[4] ? cmd + 5 : NULL); }
     else if (!strcmp(cmd, "continue")) { window_show(); show_menu("main", false, 0); show_continue(); }
-    else if (!strncmp(cmd, "alert", 5)) { window_show(); free(S.alert); S.alert = strdup(cmd[5] ? cmd + 6 : "Red alert"); S.alert_presses = 0; S.dirty = true; }
+    else if (!strncmp(cmd, "alert", 5)) { window_show(); free(S.alert); S.alert = strdup(cmd[5] ? cmd + 6 : "Red alert"); S.alert_presses = 0; S.dirty = true; event("alert"); }
     else if (!strcmp(cmd, "reload")) { load(); apply_look(); restyle(); }
     else if (!strcmp(cmd, "hide")) { if (S.shown) leave("hide"); }
     else if (!strcmp(cmd, "quit")) S.quit = true;                /* really stop, even in the background */
@@ -61,7 +64,9 @@ static void tick(void) {
     Ev *q = take_events();
     while (q) {
         Ev *n = q->next;
-        if (q->kind == E_CMD) command(q->out);
+        if (q->kind == E_CMD) effect(q->out, NULL);              /* words from outside: any WHAT (effects.c) */
+        else if (q->kind == E_WATCH) watch_done(q->idx, q->ok, q->out);
+        else if (q->kind == E_PICTURE) picture_done(q->ok, q->out);
         else if (q->kind == E_DETAILS) { Row *r = row_by_idx(q->idx); if (r) got_details(r, q->ok, q->out); }
         else if (q->kind == E_ROWS) got_rows(q->idx, q->ok, q->out);
         else if (q->kind == E_CORNER) { if (q->ok) { char one[128] = ""; sscanf(q->out, "%127[^\n]", one); snprintf(S.corner_text[q->idx], 128, "%s", one); } S.dirty = true; }
@@ -78,6 +83,7 @@ static void tick(void) {
             if (S.tab >= S.ntabs) S.tab = 0;
             if (memcmp(old, S.conf->look, sizeof old)) { apply_look(); restyle(); }
             else if (S.mode == M_PANEL) page_change(false, false);
+            effects_reset();
             snprintf(S.footer, sizeof S.footer, "lantern.conf changed: Lantern redrew itself");
         }
     }
@@ -85,6 +91,12 @@ static void tick(void) {
     static double live_next;
     if (S.mode == M_PANEL && cur_page() && cur_page()->rows_cmd && cur_page()->every > 0 && t > live_next) { live_next = t + cur_page()->every; load_live_page(cur_page()); }
     details_tick();
+    effects_tick();
+    static double pic_next;                                   /* a script picture, every picture_every seconds */
+    const char *pe = L("picture_every");
+    if (strcmp(pe, "never") && S.shown && S.mode == M_MENU && t > pic_next) { if (pic_next) picture_refresh(); pic_next = t + atoi(pe); }
+    if (S.toast[0] && S.shown && !S.toast_until) { S.toast_until = t + 5; S.dirty = true; }      /* waited for the menu */
+    if (S.toast[0] && S.toast_until && t > S.toast_until) { S.toast[0] = 0; S.dirty = true; }
     if (S.mode == M_PANEL) { Page *p = cur_page(); for (int i = 0; p && i < p->nrows; i++) { Live *lv = live(&p->rows[i]); if (p->rows[i].every > 0 && lv->next_read > 0 && t >= lv->next_read && !lv->reading) read_row(&p->rows[i]); } }
     for (int c = 0; c < S.conf->ncorners && c < 8; c++) {
         Corner *cn = &S.conf->corners[c];
@@ -136,6 +148,7 @@ static void tick(void) {
 static void render(void) {
     if (S.dirty) {
         unsigned char *img = S.alert ? alert_picture() : S.mode == M_PANEL ? panel_picture() : S.mode == M_READ ? read_picture() : menu_picture();
+        toast_paint(img);
         if (S.plain) plain_upload(img); else sand_upload(img);
         S.dirty = false;
     }
@@ -282,6 +295,7 @@ int main(int argc, char **argv) {
     S.shown = !S.start_hidden;                                  /* in the background it starts hidden */
     show_menu("main", !strcmp(L("waking"), "gather"), 0);
     if (*start) command(start);
+    event("start");
 
     const char *shot = getenv("LANTERN_SHOT");                /* tests: draw for a while, save a picture, quit */
     double shot_at = shot ? now() + atof(getenv("LANTERN_SHOT_AFTER") ? getenv("LANTERN_SHOT_AFTER") : "4") : 0;

@@ -50,7 +50,7 @@ void plain_render(void) {
     /* the lamp, under the letters so they stay sharp */
     if (S.glow && S.lamp_on && !S.idle && !S.alert) {
         float beat = sinf((float) (t - S.t0) * 2.2f);
-        float pulse = S.ring ? fmaxf(0, 1 - (float) (t - S.pulse_t0) / 0.5f) : 0;
+        float pulse = S.ring || S.ring_once ? fmaxf(0, 1 - (float) (t - S.pulse_t0) / 0.5f) : 0;
         float size = fh * S.lamp_size * (S.mode == M_PANEL ? 0.6f : 1.0f) * (1 + 0.06f * beat);
         float strength = S.lamp_glow * (S.mode == M_PANEL ? 0.6f : 1.0f) * (1 + 1.5f * pulse) * 0.55f;
         SDL_FRect d = { S.lamp[0] * fw - size / 2, S.lamp[1] * fh - size / 2, size, size };

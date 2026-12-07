@@ -34,7 +34,7 @@ typedef struct {                       /* one row's state while the program runs
 } Live;
 
 enum { M_MENU, M_PANEL, M_READ };      /* which screen is open */
-enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS, E_CMD, E_DETAILS };   /* what a finished command was for (E_CMD: words from outside) */
+enum { E_VALUE, E_APPLIED, E_CORNER, E_ROWS, E_CMD, E_DETAILS, E_WATCH, E_PICTURE };   /* what a finished command was for (E_CMD: words from outside) */
 
 typedef struct ev { int kind; int idx; bool ok; char *out; struct ev *next; } Ev;
 
@@ -89,6 +89,8 @@ typedef struct {
     float lamp[2], lamp_goal[2], lamp_row[2];
     double pulse_t0;
     float mouse[2]; double mouse_t;    /* where the pointer is (0..1), and when it last moved */
+    bool ring_once; double blow_until; /* effects: a ring asked for (even with `ring off`); the words come back at */
+    char toast[256]; double toast_until;   /* a notification, and until when it shows (0: waiting for the menu) */
     Hit hits[MAX_HITS]; int nhits;
     /* leaving: the words scatter, then AFTER happens (run a command, or quit) */
     bool idle, leaving; char *after;
@@ -139,6 +141,14 @@ void window_hide(void);
 void window_done(void);                      /* hide (in the background) or close */
 bool under_lantern(void);                    /* on the Lantern desktop (lantern, compositor/)? */
 char *ask_lantern(const char *words);        /* to the desktop: list | focus ID | close ID | raise | hide ...; NULL if none */
+
+/* effects.c */
+void effect(const char *what, const char *output);   /* do WHAT: flip; ring; notify TEXT; run CMD; show ... */
+void event(const char *name);                /* something happened (alert, notify, show, hide, start, applied, failed) */
+void effects_tick(void);                     /* the `every`s and watches that are due */
+void watch_done(int i, bool ok, const char *out);
+void effects_reset(void);                    /* lantern.conf was read again */
+void notify(const char *text);
 
 /* yinyang.c */
 void yinyang_flip(void);                     /* B: turn the paper over (shadow <-> negative) */
@@ -242,8 +252,11 @@ unsigned char *read_picture(void);
 
 /* screens/picture.c */
 void make_picture(void);                     /* (again) after the look changes */
+void picture_refresh(void);                  /* run the picture's script again (in the background) */
+void picture_done(bool ok, const char *out);
 void paint_picture(unsigned char *rgba);     /* onto a sharp picture, when there's no sand */
 
 /* screens/alert.c */
 unsigned char *alert_picture(void);
+void toast_paint(unsigned char *rgba);       /* the notification, on top of whatever screen is painted */
 #endif

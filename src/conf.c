@@ -32,6 +32,8 @@ const LookDef LOOK[] = {
     { "shine", { "on", "off" }, "Letters shine near the lamp", "Letters close to the light glow brighter." },
     { "diamond", { "on", "off" }, "Diamond mark", "The carved diamond beside the chosen word." },
     { "picture", { "moon" }, "Picture on the right", "MOON, the path of your own picture (PNG or JPEG), or run COMMAND: a script that prints a picture's path." },
+    { "picture_every", { "never", "10", "30", "60", "300" }, "Picture again every (seconds)",
+      "When the picture is a script (run COMMAND): how often it runs again while the menu is open. It always runs when the menu opens." },
     { "idle", { "5", "1", "2", "10", "15", "30", "never" }, "Idle blow-away (minutes)",
       "After this long without a key, the words blow away. Any key brings them back." },
     { "waking", { "gather", "appear" }, "Waking up", "GATHER: the words gather out of sand. APPEAR: they just show." },
@@ -129,7 +131,7 @@ static int words(char *s, char out[][48], int max) {        /* quotes keep words
 #define ERR(...) do { if (c->nerrors < 64) snprintf(c->errors[c->nerrors++], 256, __VA_ARGS__); } while (0)
 
 typedef struct { int section; Tab *tab; Page *page; Row *row; Menu *menu; } State;
-enum { S_NONE, S_LOOK, S_KEYS, S_START, S_MENU, S_CORNER, S_TAB };
+enum { S_NONE, S_LOOK, S_KEYS, S_START, S_MENU, S_CORNER, S_TAB, S_EVENTS };
 
 static Tab *find_tab(Conf *c, const char *name) {
     for (int i = 0; i < c->ntabs; i++) if (!strcasecmp(c->tabs[i].name, name)) return &c->tabs[i];
@@ -156,8 +158,9 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         if (glob(pat, 0, NULL, &g) == 0) { for (size_t i = 0; i < g.gl_pathc; i++) read_file(c, g.gl_pathv[i], st, depth + 1); globfree(&g); }
         return;
     }
-    if (!*rest && (!strcmp(first, "look") || !strcmp(first, "keys") || !strcmp(first, "start") || !strcmp(first, "corner"))) {
-        st->section = !strcmp(first, "look") ? S_LOOK : !strcmp(first, "keys") ? S_KEYS : !strcmp(first, "start") ? S_START : S_CORNER;
+    if (!*rest && (!strcmp(first, "look") || !strcmp(first, "keys") || !strcmp(first, "start") || !strcmp(first, "corner") || !strcmp(first, "events"))) {
+        st->section = !strcmp(first, "look") ? S_LOOK : !strcmp(first, "keys") ? S_KEYS : !strcmp(first, "start") ? S_START
+                    : !strcmp(first, "events") ? S_EVENTS : S_CORNER;
         st->tab = NULL; st->page = NULL; st->row = NULL;
         return;
     }
@@ -239,6 +242,26 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         if (!strcmp(first, "open")) return;            /* (old name for where CONTINUE goes; CONTINUE does it now) */
         ERR("%s: in a menu, each line is: word NAME WHAT-IT-DOES", where);
         return;
+    case S_EVENTS: {                                 /* on EVENT WHAT | every SECONDS WHAT | watch SECONDS COMMAND then WHAT */
+        Hook h; memset(&h, 0, sizeof h);
+        if (!strcmp(first, "on")) {
+            h.kind = EV_ON;
+            if (sscanf(rest, "%31s", h.event) != 1 || !*after_word(rest)) { ERR("%s: on EVENT WHAT, like: on alert flip", where); return; }
+            snprintf(h.what, sizeof h.what, "%s", after_word(rest));
+        } else if (!strcmp(first, "every")) {
+            h.kind = EV_EVERY; h.every = atof(rest);
+            if (h.every < 0.5 || !*after_word(rest)) { ERR("%s: every SECONDS WHAT, like: every 4 ring", where); return; }
+            snprintf(h.what, sizeof h.what, "%s", after_word(rest));
+        } else if (!strcmp(first, "watch")) {
+            h.kind = EV_WATCH; h.every = atof(rest);
+            char *cmd = after_word(rest), *then = strstr(cmd, " then ");
+            if (h.every < 0.5 || !then || then == cmd) { ERR("%s: watch SECONDS COMMAND then WHAT, like: watch 5 cat /sys/class/power_supply/AC/online then ring", where); return; }
+            snprintf(h.cmd, sizeof h.cmd, "%.*s", (int) (then - cmd), cmd);
+            snprintf(h.what, sizeof h.what, "%s", skipw(then + 6));
+        } else { ERR("%s: in events, each line is: on EVENT WHAT, every SECONDS WHAT, or watch SECONDS COMMAND then WHAT", where); return; }
+        c->hooks = realloc(c->hooks, sizeof *c->hooks * (c->nhooks + 1));
+        c->hooks[c->nhooks++] = h;
+        return; }
     case S_CORNER: {
         static const char *names[] = { "top-left", "top-right", "bottom-left", "bottom-right" };
         int k = -1; for (int i = 0; i < 4; i++) if (!strcmp(first, names[i])) k = i;
@@ -406,7 +429,7 @@ void conf_free(Conf *c) {
         free(c->tabs[t].pages);
     }
     for (int m = 0; m < c->nmenus; m++) free(c->menus[m].words);
-    free(c->menus); free(c->corners); free(c->tabs); free(c->binds); free(c->starts); free(c);
+    free(c->menus); free(c->corners); free(c->tabs); free(c->binds); free(c->starts); free(c->hooks); free(c);
 }
 
 /* change one look line in the file itself, keeping every other line and note */
@@ -426,7 +449,7 @@ int conf_write_look(const char *path, const char *key, const char *value) {
             if (*s == '#') continue;
             sscanf(s, "%63s", w);
             if (!strcmp(w, "look") || !strcmp(w, "keys") || !strcmp(w, "tab") || !strcmp(w, "include") || !strcmp(w, "menu")
-                || !strcmp(w, "start") || !strcmp(w, "corner") || !strcmp(w, "page")) break;
+                || !strcmp(w, "start") || !strcmp(w, "corner") || !strcmp(w, "page") || !strcmp(w, "events")) break;
             if (!strcmp(w, key)) { at = i; break; }
         }
         if (at < 0) insert = start + 1;

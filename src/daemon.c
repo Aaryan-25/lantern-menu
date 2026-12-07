@@ -77,6 +77,7 @@ char *ask_lantern(const char *words) {
 }
 
 void window_show(void) {
+    if (!S.shown) event("show");
     if (under_lantern()) { S.shown = true; free(ask_lantern("raise")); S.dirty = true; return; }
     if (!S.shown) { SDL_ShowWindow(S.win); S.shown = true; }
     SDL_RaiseWindow(S.win);
@@ -84,6 +85,7 @@ void window_show(void) {
 }
 
 void window_hide(void) {
+    if (S.shown) event("hide");
     if (under_lantern()) { S.shown = false; free(ask_lantern("hide")); return; }   /* the desktop hides it */
     if (S.shown) { SDL_HideWindow(S.win); S.shown = false; }
 }

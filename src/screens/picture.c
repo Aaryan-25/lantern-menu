@@ -1,7 +1,9 @@
 /* screens/picture.c: the picture on the right of the menu. The look's `picture` line says where it comes from:
  *   moon                 the moon, drawn here (the old Golem's)
  *   /path/to/file.png    any PNG or JPEG: made grey and fitted into the picture's space
- *   run COMMAND          a script: the first line it prints is the path of the picture to show
+ *   run COMMAND          a script, run in the background each time the menu opens (and every `picture_every`
+ *                        seconds): if the first line it prints is a picture's path, that picture; otherwise the
+ *                        lines it prints, drawn as words (a clock, the weather, a quote, anything)
  * Whatever the source, the result is the same: one grey picture (S.pic, half the screen's size, 0 dark .. 1 bright).
  * With sand, draw/sand.c turns it into grains; without, paint_picture() paints it sharp.
  * A new source only has to fill S.pic: neither way of showing it needs to change. */
@@ -42,16 +44,54 @@ static float *from_file(const char *path, int bw, int bh, int *pw, int *ph) {
     return pic;
 }
 
+/* a script's lines, as words filling the picture's space (as big as they fit, centred) */
+static float *from_text(const char *text, int bw, int bh, int *pw, int *ph) {
+    char lines[8][256]; int n = 0;
+    char copy[2048]; snprintf(copy, sizeof copy, "%s", text);
+    for (char *save = NULL, *l = strtok_r(copy, "\n", &save); l && n < 8; l = strtok_r(NULL, "\n", &save)) snprintf(lines[n++], 256, "%s", l);
+    if (!n) return NULL;
+    float px = bh / (n * 1.4f);
+    for (int i = 0; i < n; i++) { float tw = text_width(lines[i], px); if (tw > bw) px *= bw / tw; }
+    float *pic = calloc((size_t) bw * bh, sizeof *pic);
+    float top = (bh - n * px * 1.4f) / 2 + px * 0.7f;
+    for (int i = 0; i < n; i++) draw_text(NULL, pic, bw, bh, bw / 2.0f, top + i * px * 1.4f, lines[i], (RGB){ 0 }, px, 'c', 1);
+    *pw = bw; *ph = bh;
+    return pic;
+}
+
+/* what the script printed last (the picture is made from it until it prints again) */
+static char *script_out;
+static bool script_running;
+
+/* run the picture's script in the background; picture_done() makes the picture when it's finished */
+void picture_refresh(void) {
+    const char *src = L("picture");
+    if (strncmp(src, "run ", 4) || script_running) return;
+    script_running = true;
+    job(E_PICTURE, 0, src + 4, false, false, 15, NULL);
+}
+
+void picture_done(bool ok, const char *out) {
+    script_running = false;
+    free(script_out); script_out = strdup(ok ? out : "");
+    make_picture();
+    if (S.mode == M_MENU) menu_load_sand(1.2, 0.6f, false);   /* the sand flies to the new picture */
+    S.dirty = true;
+}
+
 void make_picture(void) {
     int w = S.W / 2, h = S.H / 2;
     free(S.pic); S.pic = calloc((size_t) w * h, sizeof *S.pic); S.pic_w = w; S.pic_h = h;
     int bw = (int) (w * BOX_W), bh = (int) (h * BOX_H);
     const char *src = L("picture");
     int pw = 0, ph = 0; float *pic = NULL;
-    if (!strncmp(src, "run ", 4)) {                           /* a script that says which picture */
-        char *out = NULL;
-        if (run_cmd(src + 4, false, false, 8, NULL, &out)) { char first[512] = ""; sscanf(out, "%511[^\n]", first); pic = from_file(first, bw, bh, &pw, &ph); }
-        free(out);
+    if (!strncmp(src, "run ", 4)) {                           /* a script: a picture's path, or words */
+        if (!script_out) picture_refresh();                   /* not run yet: the moon until it's done */
+        else if (*script_out) {
+            char first[512] = ""; sscanf(script_out, "%511[^\n]", first);
+            pic = from_file(first, bw, bh, &pw, &ph);
+            if (!pic) pic = from_text(script_out, bw, bh, &pw, &ph);
+        }
     } else if (strcmp(src, "moon")) pic = from_file(src, bw, bh, &pw, &ph);
     if (!pic) { pw = ph = bw < bh ? bw : bh; pic = moon(pw); }   /* the moon, also when the file or script fails */
     int top = (h - ph) / 2, left = (int) (w * BOX_LEFT) + (bw - pw) / 2;

@@ -30,7 +30,12 @@ typedef struct { char name[48], where[64]; Page *pages; int npages; bool builtin
 typedef struct { char word[48], action[512]; } Word;
 typedef struct { char name[48]; Word *words; int nwords; } Menu;
 typedef struct { int corner; double every; char cmd[512]; } Corner;
-typedef struct { char combo[64], cmd[512]; } Bind;           /* keys: bind COMBO WHAT (the Lantern desktop reads these) */   /* corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right */
+typedef struct { char combo[64], cmd[512]; } Bind;           /* keys: bind COMBO WHAT (the Lantern desktop reads these) */
+typedef struct {                                             /* events: when something happens, do WHAT (effects.c) */
+    int kind;                                                /* EV_ON: on EVENT; EV_EVERY: every N seconds; EV_WATCH: when CMD's output changes */
+    char event[32]; double every; char cmd[512], what[512];
+} Hook;
+enum { EV_ON, EV_EVERY, EV_WATCH };   /* corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right */
 
 typedef struct { const char *key; const char *choices[12]; const char *label, *help; } LookDef;
 extern const LookDef LOOK[];
@@ -42,6 +47,7 @@ typedef struct {
     Corner *corners; int ncorners;
     Bind *binds; int nbinds;              /* keys */
     char (*starts)[512]; int nstarts;     /* start: run CMD, once, when the Lantern desktop starts */
+    Hook *hooks; int nhooks;              /* events */
     Tab *tabs; int ntabs;
     char errors[64][256]; int nerrors;
     char files[16][512]; int nfiles;

@@ -28,6 +28,11 @@ Bind a key (the Windows key, say) to `lantern-menu` in your desktop's keyboard s
 Keys, the mouse (hover, click, right click for back, the wheel) and **B** to turn the paper over
 (black ↔ white) all work everywhere. **CONTINUE** lists your open programs on X11 desktops with `wmctrl`.
 
+**Effects** (the yin-yang `flip`, the lamp's `ring`, `gather`, `blow`, `notify TEXT` …) can be set off by
+events (an alert, a notification, a row failing), on a timer, by a `watch` (a command whose output changed: the
+charger, the network), by any row's command, or from outside with `lantern-menu --send`. The picture on the right
+can be a script: what it prints (a picture's path, or words) is drawn there.
+
 FATE pages can have **sub-pages** (go deeper with →, back with Esc), **sections**, **notes**, **meters** and
 **tables**, and any row can have a `details` command whose output shows in the pane on the right.
 
@@ -52,6 +57,7 @@ src/
 ├── keys.c          what every key does, on every screen
 ├── mouse.c         the mouse: screens note their clickable spots, this finds the one under the pointer
 ├── yinyang.c       B: turn the paper over (shadow ↔ negative), with a fade
+├── effects.c       effects (flip, ring, notify ...) and when they happen (events, every, watch)
 ├── daemon.c        staying in the background; --send; showing and hiding the window
 ├── admin/lantern-admin.c   the helper for admin rows without a password (its own small program)
 ├── look.c          the `look` settings → colours, sizes, speeds

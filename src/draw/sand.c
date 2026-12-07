@@ -228,7 +228,7 @@ void sand_render(void) {
         glUniform1f(U("size"), fmaxf(2.0f, 3.0f * fh / 1080.0f)); glUniform1f(U("aspect"), (float) fw / fh);
         glUniform2f(U("lamp"), S.lamp[0], S.lamp[1]);
         glUniform1f(U("lamp_on"), S.idle || !S.lamp_on ? 0 : 1);
-        glUniform1f(U("pulse"), S.ring ? (float) fmin(1, (t - S.pulse_t0) / 0.6) : 1);
+        glUniform1f(U("pulse"), S.ring || S.ring_once ? (float) fmin(1, (t - S.pulse_t0) / 0.6) : 1);
         glUniform2f(U("line_at"), 0.62f * fw / fh, 0.5f); glUniform2f(U("line_out"), 0.94f, -0.34f);
         glUniform1f(U("drift_amt"), S.mode == M_MENU ? S.drift : 0); glUniform1f(U("shine_amt"), S.shine);
         glUniform1f(U("sand_alpha"), S.sand_alpha); glUniform1f(U("dust_alpha"), S.mode == M_PANEL ? 0.6f : 1.0f);
@@ -252,7 +252,7 @@ void sand_render(void) {
         glUniform1f(glGetUniformLocation(S.lamp_prog, "size"), fh * S.lamp_size * (S.mode == M_PANEL ? 0.6f : 1.0f));
         glUniform1f(glGetUniformLocation(S.lamp_prog, "beat"), sinf((float) (t - S.t0) * 2.2f));
         glUniform1f(glGetUniformLocation(S.lamp_prog, "ink"), S.ink);
-        float pulse = S.ring ? fmaxf(0, 1 - (float) (t - S.pulse_t0) / 0.5f) : 0;
+        float pulse = S.ring || S.ring_once ? fmaxf(0, 1 - (float) (t - S.pulse_t0) / 0.5f) : 0;
         glUniform1f(glGetUniformLocation(S.lamp_prog, "strength"), S.lamp_glow * (S.mode == M_PANEL ? 0.6f : 1.0f) * (1 + 1.5f * pulse));
         if (S.ink) glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); else glBlendFunc(GL_ONE, GL_ONE);
         glBindVertexArray(S.empty_vao); glDrawArrays(GL_POINTS, 0, 1);

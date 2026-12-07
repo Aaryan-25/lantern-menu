@@ -71,7 +71,8 @@ Under `look`, one line per setting: `face`, `drawing` (auto, plain), `animations
 `lamp`, `lamp_size`, `lamp_glow`, `lamp_speed`, `ring`, `shine`, `diamond`, `picture`, `idle`, `waking`,
 `night_light`, `sounds`, `sound_volume`, `red_alert`, `smoothness`, `font`, `font_size`, and the colours
 `void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The MIMIC tab lists every choice. `transitions` is everywhere, tabs or off. `picture` is `moon`, the path of
-a PNG or JPEG, or `run COMMAND` (a script that prints a picture's path).
+a PNG or JPEG, or `run COMMAND`: a script, run each time the menu opens (and every `picture_every` seconds),
+that prints a picture's path, or any lines of words, which are drawn as the picture.
 
 ## The menu
 ```
@@ -111,6 +112,25 @@ tab MINE
       choices 3 7 14 30
 ```
 A row that opens another page: `link Battery settings` + `to WEAVE / Battery`.
+
+## Effects and events
+An effect is a word (or several, split by `;`): `flip` (turn the paper over), `ring` (a ring rolls out of the
+lamp), `gather` (the words gather out of sand), `blow` (they blow away and come back), `notify TEXT` (a note at
+the top), `alert TEXT`, `run COMMAND`, and the screen words `show`, `hide`, `fate ...`, `slumber`, `info`.
+```
+events
+  on     alert    flip                      when an alert comes
+  on     failed   ring                      events: alert, notify, show, hide, start, applied, failed
+  every  4        ring                      over and over
+  watch  5  cat /sys/class/power_supply/AC/online  then  notify Charger {output}; ring
+```
+A `watch` runs its command every so many seconds and does its effects when what it prints changes (`{output}`
+is what it printed). From anywhere: `lantern-menu --send "notify Done; ring"`, so a row can do one too:
+```
+    toggle  Focus mode
+      read   cat ~/.focus 2>/dev/null || echo off
+      set    echo {value} > ~/.focus; "$LANTERN_SELF" --send flip
+```
 
 ## Sub-pages
 ```

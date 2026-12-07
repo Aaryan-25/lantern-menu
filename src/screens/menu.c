@@ -130,7 +130,7 @@ void show_menu(const char *name, bool gather, int sel) {
     S.items = items;
     S.sel = sel < S.nitems ? sel : 0;
     S.erase_goal = 0; S.idle = false;
-    S.crisp_goal = S.sandy ? 0 : 1;
+    S.crisp_goal = 1;                                      /* the sharp layer: the corners, notes (and the words, with no sand) */
     menu_load_sand(gather ? 2.6 : S.trans_len * 2, 1.0f, gather);
     S.dirty = true;
 }

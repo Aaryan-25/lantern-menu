@@ -30,7 +30,7 @@ static void build_tabs(void) {
         { "Animations", "drawing", "animations", "drift", "dust", "transitions", "transition_speed", "smoothness", "waking", "idle", "idle_screen", NULL },
         { "Cursor", "lamp", "lamp_size", "lamp_glow", "lamp_speed", "ring", "shine", "diamond", NULL },
         { "Text", "font", "font_size", NULL },
-        { "Start picture", "picture", NULL },
+        { "Start picture", "picture", "picture_every", NULL },
         { "Keys", "back_key", "close_key", NULL },
         { "Sounds", "sounds", "sound_volume", NULL },
     };
@@ -311,7 +311,8 @@ void applied(Row *r, bool ok, char *out) {
         char m[400], v[256]; value_out(r, lv, v, sizeof v);
         if (*last) snprintf(m, sizeof m, "✓ %s", last); else if (r->kind == K_ACTION) snprintf(m, sizeof m, "✓ %s", r->label); else snprintf(m, sizeof m, "✓ %s: %s", r->label, v);
         setstr(&lv->msg, m); lv->err = false;
-    } else { setstr(&lv->msg, *out ? out : "it didn't work"); lv->err = true; }
+        event("applied");
+    } else { setstr(&lv->msg, *out ? out : "it didn't work"); lv->err = true; event("failed"); }
     lv->keep = true;
     Page *pg = cur_page();
     if (pg && pg->rows_cmd) {                                 /* a live page shows what it says now */
