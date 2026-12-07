@@ -44,6 +44,7 @@ void command(const char *cmd) {
     else if (!strcmp(cmd, "reload")) { load(); apply_look(); restyle(); }
     else if (!strcmp(cmd, "hide")) { if (S.shown) leave("hide"); }
     else if (!strcmp(cmd, "quit")) S.quit = true;                /* really stop, even in the background */
+    else if (!strcmp(cmd, "flip")) yinyang_flip();               /* the Lantern desktop's Super+i */
 }
 
 /* the look changed: show the open screen again in the new look */
@@ -112,6 +113,7 @@ static void tick(void) {
     double fly = fmin(1, (t - S.fly_t0) / S.fly_len);
     if (S.leaving && (fly >= 1 || !S.sandy)) {
         S.leaving = false;
+        if (!strncmp(S.after, "lantern ", 8)) free(ask_lantern(S.after + 8));   /* e.g. focus ID: the desktop switches */
         window_done();                                        /* hide first, so what runs next can take the screen */
         if (!strncmp(S.after, "run ", 4)) launch(S.after + 4);
     }
@@ -162,7 +164,7 @@ static bool open_window(void) {
     if (!want_plain) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-        S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS | (S.daemon ? SDL_WINDOW_HIDDEN : 0));
+        S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS | (S.start_hidden ? SDL_WINDOW_HIDDEN : 0));
         if (S.win && (S.gl = SDL_GL_CreateContext(S.win))) {
             SDL_GL_SetSwapInterval(1);
             return sand_init();
@@ -171,7 +173,7 @@ static bool open_window(void) {
         if (S.win) SDL_DestroyWindow(S.win);
     }
     S.plain = true;
-    S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_BORDERLESS | (S.daemon ? SDL_WINDOW_HIDDEN : 0));
+    S.win = SDL_CreateWindow("Lantern", S.W, S.H, SDL_WINDOW_BORDERLESS | (S.start_hidden ? SDL_WINDOW_HIDDEN : 0));
     if (!S.win) { fprintf(stderr, "lantern-menu: %s\n", SDL_GetError()); return false; }
     return plain_init();
 }
@@ -251,6 +253,8 @@ int main(int argc, char **argv) {
     if (done >= 0) return done;
     int first = 1;
     if (argc > 1 && !strcmp(argv[1], "--daemon")) { S.daemon = true; first = 2; }
+    S.start_hidden = S.daemon && !under_lantern();
+    if (under_lantern()) S.daemon = true;                     /* on the Lantern desktop the menu never closes, only hides */
     char start[1024] = "";                                    /* lantern-menu fate WEAVE / Sound: what to open first */
     for (int i = first; i < argc; i++) { if (i > first) strcat(start, " "); strncat(start, argv[i], sizeof start - strlen(start) - 2); }
     if (daemon_send(*start ? start : "show")) {               /* one is already running: it shows (or opens there) */
@@ -273,7 +277,7 @@ int main(int argc, char **argv) {
     S.lamp[0] = 0.1f; S.lamp[1] = 0.4f;
     apply_look();
     daemon_listen();
-    S.shown = !S.daemon;                                      /* in the background it starts hidden */
+    S.shown = !S.start_hidden;                                  /* in the background it starts hidden */
     show_menu("main", !strcmp(L("waking"), "gather"), 0);
     if (*start) command(start);
 
@@ -302,7 +306,7 @@ int main(int argc, char **argv) {
             }
         }
         tick();
-        if (!S.shown) { SDL_WaitEventTimeout(NULL, 250); continue; }   /* hidden: sleep until told something */
+        if (!S.shown && !S.alert) { SDL_WaitEventTimeout(NULL, 250); continue; }   /* hidden: sleep until told something */
         render();
         if (shot && now() >= shot_at) {
             if (S.plain) plain_shot(shot); else sand_shot(shot);

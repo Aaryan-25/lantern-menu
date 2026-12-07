@@ -17,6 +17,8 @@ const LookDef LOOK[] = {
       "AUTO: high on the charger, light on battery. ULTRA-LIGHT: no sand at all. LIGHT: less sand. HIGH: everything." },
     { "drawing", { "auto", "plain" }, "Drawing",
       "AUTO: sand when the graphics chip can, plain when it can't. PLAIN: never sand; works on any screen. Takes effect the next time it starts." },
+    { "idle_screen", { "off", "1", "5", "10", "15", "30", "60" }, "Menu when idle (minutes)",
+      "On the Lantern desktop: after this long with no key or mouse, the menu comes up over everything." },
     { "drift", { "gentle", "off", "strong" }, "Drift", "How much sand lets go of the words and blows away." },
     { "dust", { "normal", "off", "sparse", "dense" }, "Dust in the air", "How many motes drift behind everything." },
     { "transitions", { "everywhere", "tabs", "off" }, "Between pages",
@@ -198,7 +200,18 @@ static void one_line(Conf *c, char *line, const char *where, const char *path, S
         if (conf_check_look(first, rest, why, sizeof why)) { ERR("%s: %s", where, why); return; }
         snprintf(c->look[look_index(first)], 128, "%s", rest);
         return; }
-    case S_KEYS: case S_START: return;               /* the compositor (lantern) reads these */
+    case S_KEYS: {                                   /* bind COMBO WHAT: the Lantern desktop's keys */
+        char combo[64] = ""; char *what = after_word(rest);
+        if (strcmp(first, "bind") || sscanf(rest, "%63s", combo) != 1 || !*what) { ERR("%s: in keys, each line is: bind KEYS WHAT, like: bind Super+i flip", where); return; }
+        c->binds = realloc(c->binds, sizeof *c->binds * (c->nbinds + 1));
+        Bind *b = &c->binds[c->nbinds++];
+        snprintf(b->combo, sizeof b->combo, "%s", combo); snprintf(b->cmd, sizeof b->cmd, "%s", what);
+        return; }
+    case S_START:                                    /* run CMD: once, when the Lantern desktop starts */
+        if (strcmp(first, "run") || !*rest) { ERR("%s: in start, each line is: run COMMAND", where); return; }
+        c->starts = realloc(c->starts, sizeof *c->starts * (c->nstarts + 1));
+        snprintf(c->starts[c->nstarts++], 512, "%s", rest);
+        return;
     case S_MENU:
         if (!strcmp(first, "word")) {
             char w[2][48]; char tmp[512]; snprintf(tmp, sizeof tmp, "%s", rest);
@@ -360,7 +373,7 @@ void conf_free(Conf *c) {
         free(c->tabs[t].pages);
     }
     for (int m = 0; m < c->nmenus; m++) free(c->menus[m].words);
-    free(c->menus); free(c->corners); free(c->tabs); free(c);
+    free(c->menus); free(c->corners); free(c->tabs); free(c->binds); free(c->starts); free(c);
 }
 
 /* change one look line in the file itself, keeping every other line and note */

@@ -11,8 +11,10 @@
 static double flip_t0 = -99;
 static bool flip_due;
 
+static void swap(void);
 void yinyang_flip(void) {
     if (flip_due) return;                                  /* already turning */
+    if (!S.shown) { swap(); return; }                      /* hidden: just turn it, nothing to see */
     flip_t0 = now(); flip_due = true;
     sound("choose");
 }

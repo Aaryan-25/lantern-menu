@@ -26,7 +26,7 @@ static void add_row(Page *p, int kind, const char *label, const char *help, cons
 static void build_tabs(void) {
     static const char *groups[][12] = {
         { "Face and colour", "face", "night_light", "red_alert", "void", "shade", "mist", "text", "pale", NULL },
-        { "Animations", "drawing", "animations", "drift", "dust", "transitions", "transition_speed", "smoothness", "waking", "idle", NULL },
+        { "Animations", "drawing", "animations", "drift", "dust", "transitions", "transition_speed", "smoothness", "waking", "idle", "idle_screen", NULL },
         { "Cursor", "lamp", "lamp_size", "lamp_glow", "lamp_speed", "ring", "shine", "diamond", NULL },
         { "Text", "font", "font_size", NULL },
         { "Start picture", "picture", NULL },

@@ -39,12 +39,14 @@ static void menu_key(SDL_Keycode k, bool back) {
     else if (k == SDLK_DOWN || k == SDLK_S || k == SDLK_J || k == SDLK_TAB) { if (S.nitems) { S.sel = (S.sel + 1) % S.nitems; menu_load_sand(0.45, 0.25f, false); sound("move"); } }
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE || k == SDLK_RIGHT) menu_choose();
     else if (S.in_continue && is_key(k, L("close_key")) && S.sel < S.nprogs) {   /* close that program */
-        char cmd[96]; snprintf(cmd, sizeof cmd, "wmctrl -i -c %s", S.prog_ids[S.sel]); launch(cmd);
+        char cmd[96];
+        if (under_lantern()) { snprintf(cmd, sizeof cmd, "close %s", S.prog_ids[S.sel]); free(ask_lantern(cmd)); }
+        else { snprintf(cmd, sizeof cmd, "wmctrl -i -c %s", S.prog_ids[S.sel]); launch(cmd); }
         SDL_Delay(200); show_continue(); if (!S.nprogs) show_menu("main", false, 0);
     }
     else if (back) {
         if (S.in_continue || strcasecmp(S.menu_name, "main")) show_menu("main", false, 0);   /* back to the main menu */
-        else leave("quit");                                  /* from the main menu: close (or hide, in the background) */
+        else if (!under_lantern() || open_programs()) leave("quit");   /* close (or hide); on Lantern only if something's behind */
     }
     S.dirty = true;
 }

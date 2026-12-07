@@ -52,6 +52,7 @@ typedef struct {
     int W, H;
     bool shown, quit;
     bool daemon;                       /* running in the background: closing only hides (daemon.c) */
+    bool start_hidden;
     /* lantern.conf */
     Conf *conf; char path[512];
     time_t mtimes[16];
@@ -135,6 +136,8 @@ bool daemon_listen(void);
 void window_show(void);
 void window_hide(void);
 void window_done(void);                      /* hide (in the background) or close */
+bool under_lantern(void);                    /* on the Lantern desktop (lantern, compositor/)? */
+char *ask_lantern(const char *words);        /* to the desktop: list | focus ID | close ID | raise | hide ...; NULL if none */
 
 /* yinyang.c */
 void yinyang_flip(void);                     /* B: turn the paper over (shadow <-> negative) */

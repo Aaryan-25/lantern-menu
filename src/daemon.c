@@ -4,7 +4,9 @@
  *   lantern-menu fate WEAVE        the same, opening there
  *   lantern-menu --send WORDS      tell the running one: show | slumber | fate [TAB [/ PAGE]] | info | alert TEXT
  *                                  | reload | hide | quit
- * They talk through a small socket file: $XDG_RUNTIME_DIR/lantern-menu.sock. */
+ * They talk through a small socket file: $XDG_RUNTIME_DIR/lantern-menu.sock.
+ * On the Lantern desktop (lantern, compositor/), the desktop decides when the menu's window shows: the menu asks it
+ * (raise, hide) through lantern.sock, and CONTINUE's list comes from it too. */
 #include "state.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,13 +58,33 @@ bool daemon_listen(void) {
     return true;
 }
 
+bool under_lantern(void) { const char *e = getenv("LANTERN_COMPOSITOR"); return e && *e; }
+
+/* ask the Lantern desktop (lantern.sock); its answer, or NULL when it isn't there */
+char *ask_lantern(const char *words) {
+    struct sockaddr_un a; sock_path(&a);
+    char *slash = strrchr(a.sun_path, '/'); if (!slash) return NULL;
+    snprintf(slash + 1, sizeof a.sun_path - (slash + 1 - a.sun_path), "lantern.sock");
+    int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (s < 0) return NULL;
+    if (connect(s, (struct sockaddr *) &a, sizeof a) < 0) { close(s); return NULL; }
+    ssize_t w = write(s, words, strlen(words)); (void) w;
+    shutdown(s, SHUT_WR);
+    char *buf = calloc(1, 8192); size_t len = 0; ssize_t n;
+    while (len < 8191 && (n = read(s, buf + len, 8191 - len)) > 0) len += n;
+    close(s);
+    return buf;
+}
+
 void window_show(void) {
+    if (under_lantern()) { S.shown = true; free(ask_lantern("raise")); S.dirty = true; return; }
     if (!S.shown) { SDL_ShowWindow(S.win); S.shown = true; }
     SDL_RaiseWindow(S.win);
     S.dirty = true;
 }
 
 void window_hide(void) {
+    if (under_lantern()) { S.shown = false; free(ask_lantern("hide")); return; }   /* the desktop hides it */
     if (S.shown) { SDL_HideWindow(S.win); S.shown = false; }
 }
 

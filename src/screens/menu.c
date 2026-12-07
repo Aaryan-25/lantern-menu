@@ -1,7 +1,7 @@
 /* screens/menu.c: the menu. Big words on the left (from `menu` in lantern.conf), the moon on the right.
  * With sand, the words are made of grains (menu_homes); with no sand, they're painted sharp (menu_picture).
  * What a word does is its action in lantern.conf:
- *   continue               the programs that are open (X11, with wmctrl); hidden when there are none
+ *   continue               the programs that are open (from the Lantern desktop, or wmctrl on X11); hidden when none
  *   panel [TAB [/ PAGE]]   open FATE          info [DIR]   open the guide reader
  *   menu NAME              another menu       back         the main menu
  *   run COMMAND            run it and close   anything else: run it as a command and close */
@@ -64,6 +64,22 @@ void menu_load_sand(double length, float slow, bool gather) {
    With no wmctrl, or on Wayland, the list is empty and CONTINUE doesn't show. */
 int open_programs(void) {
     S.nprogs = 0;
+    if (under_lantern()) {                                    /* the Lantern desktop knows: ID APP_ID TITLE */
+        char *list = ask_lantern("list");
+        for (char *save = NULL, *l = list ? strtok_r(list, "\n", &save) : NULL; l && S.nprogs < 63; l = strtok_r(NULL, "\n", &save)) {
+            char id[24], app[128];
+            if (sscanf(l, "%23s %127s", id, app) < 2 || !strcmp(l, "ok")) continue;
+            char *dot = strrchr(app, '.'); const char *nm = dot ? dot + 1 : app;   /* org.mozilla.firefox: FIREFOX */
+            Word *w = &S.progs[S.nprogs];
+            snprintf(w->word, sizeof w->word, "%s", nm);
+            for (char *c = w->word; *c; c++) *c = toupper((unsigned char) *c);
+            snprintf(w->action, sizeof w->action, "focus %s", id);
+            snprintf(S.prog_ids[S.nprogs], sizeof S.prog_ids[0], "%s", id);
+            S.nprogs++;
+        }
+        free(list);
+        return S.nprogs;
+    }
     FILE *p = popen("wmctrl -lx 2>/dev/null", "r");
     if (!p) return 0;
     char l[1024];
@@ -138,7 +154,12 @@ void menu_choose(void) {
     S.pulse_t0 = now(); sound("choose");
     const char *a = w->action;
     if (!strncmp(a, "continue", 8)) show_continue();
-    else if (!strncmp(a, "focus ", 6)) { char m[64]; snprintf(m, sizeof m, "run wmctrl -i -a %.40s", a + 6); leave(m); }
+    else if (!strncmp(a, "focus ", 6)) {
+        char m[64];
+        if (under_lantern()) snprintf(m, sizeof m, "lantern focus %.40s", a + 6);      /* the desktop switches */
+        else snprintf(m, sizeof m, "run wmctrl -i -a %.40s", a + 6);
+        leave(m);
+    }
     else if (!strncmp(a, "panel", 5)) open_panel(a[5] ? a + 6 : NULL);
     else if (!strncmp(a, "info", 4)) open_info(a[4] ? a + 5 : NULL);
     else if (!strncmp(a, "menu ", 5)) show_menu(a + 5, false, 0);

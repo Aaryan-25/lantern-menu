@@ -33,6 +33,16 @@ at once. Every line is explained in `info/BUILD/lantern-conf.md`.
 
 ## Where things are
 ```
+compositor/         lantern, the desktop (optional; needs wlroots 0.19)
+├── main.c          start-up: takes the screen, starts lantern-menu, runs `start`
+├── lantern.h       everything the desktop remembers (L), and who offers what
+├── windows.c       programs' windows: one at a time, full screen, newest in front
+├── menu.c          lantern-menu's window above them: when it shows, who gets the keyboard
+├── keys.c          keyboards, and lantern.conf's keys that work from anywhere
+├── pointer.c       the mouse and touchpads
+├── screens.c       screens
+├── control.c       lantern.sock: what lantern-menu asks (list, focus, close, raise, hide)
+└── idle.c          the idle screen
 src/
 ├── main.c          start-up, and the loop: keys → tick (update) → render (draw)
 ├── state.h         everything the program remembers (S), and who offers which functions
@@ -59,6 +69,23 @@ src/
 ```
 Three rules keep bugs easy to find: screens never touch the GPU; only `commands.c` runs programs; only
 `keys.c` reads keys (and `mouse.c` the mouse). `look.c` decides how much sand; `main.c` decides sand or plain at start.
+
+## The Lantern desktop (optional)
+`lantern` is a small Wayland desktop of its own, made for the menu, like a game console: every program fills the
+screen, the newest in front, and the menu floats above them. Run it from a text console (no Xorg, no other desktop):
+```
+lantern
+```
+It starts lantern-menu itself and gives it what it can't have elsewhere:
+- **keys from anywhere** (`keys` in lantern.conf): a tap of the Windows key opens the menu, Super+I turns the paper
+  over, Super+Q closes the program in front, and any key can run a command
+- **CONTINUE** for every program, not only X11 ones
+- **the idle screen**: the menu comes up after so many minutes with nothing pressed (MIMIC → Animations)
+- **`start`** commands, run once when it starts
+
+It needs **wlroots 0.19** (Arch `wlroots0.19`, Fedora 42+ `wlroots-devel`, Ubuntu 26.04+ `libwlroots-0.19-dev`;
+elsewhere build it from its source with `-Dxwayland=disabled`). `make` builds `lantern` when it finds wlroots
+0.19 and skips it when it doesn't. Programs that only speak X11 don't open on it (there's no XWayland).
 
 ## Admin rows without a password
 Rows marked `admin` run as the system. After `sudo make install`, open **MIMIC → Starting**, type your password
