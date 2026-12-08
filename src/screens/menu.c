@@ -20,6 +20,16 @@ void menu_layout(float *y0, float *step) { if (S.nitems <= 5) { *y0 = 0.30f; *st
 float menu_px(void) { float y0, st; menu_layout(&y0, &st); return S.H * st * 0.6f * S.font_scale; }
 
 /* ------------------------------------------------------------------ the words in sand */
+/* where the words start, as a share of the width: the left with a picture beside them; with none, the widest
+ * word centred */
+float menu_x(void) {
+    if (!S.no_pic) return 0.09f;
+    float wide = 0;
+    for (int i = 0; i < S.nitems; i++) { float t = text_width(S.items[i].word, menu_px()); if (t > wide) wide = t; }
+    float x = 0.5f - wide / (2.0f * S.W);
+    return x > 0.09f ? x : 0.09f;
+}
+
 /* where each grain goes so the words (the chosen one brighter) and the diamond appear in sand */
 static void menu_homes(float *out) {
     int w = S.W / 2, h = S.H / 2;
@@ -31,7 +41,7 @@ static void menu_homes(float *out) {
     float **imgs = calloc(count + 1, sizeof *imgs);
     for (int i = 0; i < count; i++) {
         imgs[i] = calloc((size_t) w * h, sizeof *img);
-        draw_text(NULL, imgs[i], w, h, w * 0.09f, h * (y0 + i * step) + menu_px() / 4, S.items[i].word, (RGB){ 0 }, menu_px() / 2, 'l', 1);
+        draw_text(NULL, imgs[i], w, h, w * menu_x(), h * (y0 + i * step) + menu_px() / 4, S.items[i].word, (RGB){ 0 }, menu_px() / 2, 'l', 1);
         double m = 0; for (int p = 0; p < w * h; p++) m += imgs[i][p]; mass[i] = (float) m + 1e-6f; tot += mass[i];
     }
     int k = 0;
@@ -45,7 +55,7 @@ static void menu_homes(float *out) {
     if (mark && count) {
         memset(img, 0, sizeof *img * w * h);
         float cy = h * (y0 + S.sel * step) + menu_px() / 4, r = menu_px() / 2 * 0.22f;
-        diamond(NULL, img, w, h, w * 0.09f - menu_px() / 2 * 0.95f, cy, r, (RGB){ 0 });
+        diamond(NULL, img, w, h, w * menu_x() - menu_px() / 2 * 0.95f, cy, r, (RGB){ 0 });
         homes(img, w, h, mark, &out[k * 3]); k += mark;
     }
     for (; k < N_WORDS; k++) { int src = k > 0 ? rand() % k : 0; out[k * 3] = k > 0 ? out[src * 3] : 0.5f; out[k * 3 + 1] = k > 0 ? out[src * 3 + 1] : 0.5f; out[k * 3 + 2] = 0; }
@@ -184,17 +194,17 @@ void menu_choose(void) {
 /* the sharp layer of the menu: the corners always; the words too when there's no sand (ultra-light) */
 unsigned char *menu_picture(void) {
     drawn_reset();
-    if (S.sandy) for (int i = 0; i < S.nitems; i++) drawn_add(S.items[i].word, S.W * 0.09f, S.H * 0.3f + i * 40);
+    if (S.sandy) for (int i = 0; i < S.nitems; i++) drawn_add(S.items[i].word, S.W * menu_x(), S.H * 0.3f + i * 40);
     memset(S.crisp, 0, (size_t) S.W * S.H * 4);
     float y0, step; menu_layout(&y0, &step);
     for (int i = 0; i < S.nitems; i++) {                  /* where each word is, for the mouse */
         float y = S.H * (y0 + i * step) + menu_px() / 2;
-        hit_add(H_MENU, i, 0, 0, y - S.H * step / 2, S.W * 0.09f + text_width(S.items[i].word, menu_px()) + menu_px(), y + S.H * step / 2);
+        hit_add(H_MENU, i, 0, 0, y - S.H * step / 2, S.W * menu_x() + text_width(S.items[i].word, menu_px()) + menu_px(), y + S.H * step / 2);
     }
     if (!S.sandy) for (int i = 0; i < S.nitems; i++) {
         bool on = i == S.sel; float y = S.H * (y0 + i * step) + menu_px() / 2;
-        draw_text(S.crisp, NULL, S.W, S.H, S.W * 0.09f, y, S.items[i].word, on ? S.t_pale : S.t_mist, menu_px(), 'l', 1);
-        if (on && S.diamond) diamond(S.crisp, NULL, S.W, S.H, S.W * 0.09f - menu_px() * 0.95f, y, menu_px() * 0.22f, S.t_pale);
+        draw_text(S.crisp, NULL, S.W, S.H, S.W * menu_x(), y, S.items[i].word, on ? S.t_pale : S.t_mist, menu_px(), 'l', 1);
+        if (on && S.diamond) diamond(S.crisp, NULL, S.W, S.H, S.W * menu_x() - menu_px() * 0.95f, y, menu_px() * 0.22f, S.t_pale);
     }
     if (!S.sandy) paint_picture(S.crisp);                 /* with sand, the picture is made of grains instead */
     float fs = fmaxf(12, S.H / 60.0f);
@@ -202,6 +212,6 @@ unsigned char *menu_picture(void) {
         float x = (c & 1) ? S.W * 0.97f : S.W * 0.03f, y = (c & 2) ? S.H * 0.95f : S.H * 0.05f;
         draw_text(S.crisp, NULL, S.W, S.H, x, y, S.corner_text[c], S.t_mist, fs, (c & 1) ? 'r' : 'l', 1);
     }
-    if (S.in_continue) draw_text(S.crisp, NULL, S.W, S.H, S.W * 0.09f, S.H * 0.92f, "Enter: go to it    Delete: close it    Esc: back", S.t_mist, fs, 'l', 1);
+    if (S.in_continue) draw_text(S.crisp, NULL, S.W, S.H, S.W * menu_x(), S.H * 0.92f, "Enter: go to it    Delete: close it    Esc: back", S.t_mist, fs, 'l', 1);
     return S.crisp;
 }

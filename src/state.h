@@ -190,6 +190,7 @@ void drawn_add(const char *s, float x, float y);
 const char *drawn_text(void);                /* what the last picture said (tests) */
 
 /* draw/cursor.c */
+float menu_x(void);                 /* screens/menu.c: where the menu's words start (share of the width) */
 void diamond(unsigned char *rgba, float *gray, int W, int H, float cx, float cy, float r, RGB c);
 void cursor_follow(void);                    /* glide the lamp towards the chosen thing */
 

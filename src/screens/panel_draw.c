@@ -101,7 +101,7 @@ static void draw_value(const Layout *L, Row *r, Live *lv, int i, int y, bool on)
         strcat(shown, "▏"); text_fit(VX, y, shown, S.t_pale, f, END - VX, true);
     } else if (r->kind == K_ACTION || r->kind == K_ERROR) {
         if (r->value0 && *r->value0) text_fit(VX, y, r->value0, vc, f, END - VX, on);
-    } else if (r->kind == K_LINK) {
+    } else if (r->kind == K_LINK) { if (on) draw_text(S.crisp, NULL, W, H, VX, y, "›", S.t_mist, f, 'l', 1);   /* opens a page: shown when chosen */
     } else if (r->secret) { draw_text(S.crisp, NULL, W, H, VX, y, lv->value ? "••••••" : "", S.t_mist, f, 'l', 1);
     } else if (r->kind == K_SHOW || r->kind == K_TEXT) {
         const char *v = lv->value ? lv->value : lv->reading ? "…" : "";
@@ -259,5 +259,6 @@ unsigned char *panel_picture(void) {
     const char *foot = *S.footer ? S.footer : !S.hints ? "" : !S.focus_rows ? "Q E tabs    ↑↓ move    → open    Esc menu"
                      : page && page->parent[0] ? "↑↓ move    ←→ pick    Enter apply    Esc up" : "Q E tabs    ↑↓ move    ←→ pick    Enter apply    Esc back";
     if (*foot) draw_text(S.crisp, NULL, L.W, L.H, L.M, L.H * 0.92f, foot, S.t_pale, L.fs, 'l', 1);
+    if (!S.hints) draw_text(S.crisp, NULL, L.W, L.H, L.W - L.M, L.H * 0.92f, "?", S.t_mist, L.fs, 'r', 1);   /* the way to the keys and help */
     return S.crisp;
 }

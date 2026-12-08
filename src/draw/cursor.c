@@ -23,7 +23,7 @@ void cursor_follow(void) {
     if (now() - S.mouse_t < 3) { S.lamp_goal[0] = S.mouse[0]; S.lamp_goal[1] = S.mouse[1]; }
     else if (S.mode == M_MENU) {
         float y0, step; menu_layout(&y0, &step);
-        S.lamp_goal[0] = 0.09f - 0.035f - menu_px() * 0.95f / S.W * 0.5f; S.lamp_goal[1] = y0 + S.sel * step + menu_px() / S.H * 0.5f;
+        S.lamp_goal[0] = menu_x() - 0.035f - menu_px() * 0.95f / S.W * 0.5f; S.lamp_goal[1] = y0 + S.sel * step + menu_px() / S.H * 0.5f;
     } else { S.lamp_goal[0] = S.lamp_row[0] / S.W; S.lamp_goal[1] = S.lamp_row[1] / S.H; }
     for (int i = 0; i < 2; i++) S.lamp[i] += (S.lamp_goal[i] - S.lamp[i]) * S.lamp_speed;
 }
