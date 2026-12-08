@@ -3,11 +3,9 @@
 #
 # On the freshly installed Arch, logged in as root (or with sudo), connected to the internet:
 #
-#   curl -fsSLO https://raw.githubusercontent.com/Aaryan-25/lantern-menu/main/arch-dell.sh
-#   bash arch-dell.sh
+#   curl -fsSL https://raw.githubusercontent.com/Aaryan-25/lantern-menu/main/arch-dell.sh | bash
 #
-# (While the repository is private, that download needs a login. Instead, copy the whole lantern-menu folder to
-#  the laptop, on a USB stick, and run:  bash lantern-menu/arch-dell.sh  It then uses that copy.)
+# (Or from a copy of the lantern-menu folder, on a USB stick:  bash lantern-menu/arch-dell.sh  It uses that copy.)
 #
 # What it does, in order (it asks before starting, and once more before approving admin rows):
 #   1. checks: Arch, internet, which user Lantern is for (it can create one, with sudo rights)
@@ -35,7 +33,7 @@ while [ $# -gt 0 ]; do
         --user) TARGET=${2:-}; shift ;;
         --no-autostart) AUTOSTART=no ;;
         --no-approve) APPROVE=no ;;
-        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "arch-dell.sh: I don't know '$1' (try --help)"; exit 2 ;;
     esac
     shift
@@ -46,10 +44,12 @@ bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 step() { printf '\n'; bold "== $*"; echo "== $*" >> "$LOG"; }
 say()  { printf '   %s\n' "$*"; }
 die()  { printf '\n'; bold "arch-dell.sh: $*"; echo "FAILED: $*" >> "$LOG"; exit 1; }
+# the keyboard: stdin, or /dev/tty when the script itself comes through a pipe (curl ... | bash)
+if [ -t 0 ]; then TTY=/dev/stdin; elif { : < /dev/tty; } 2>/dev/null; then TTY=/dev/tty; else TTY=""; fi
 ask()  {                                  # ask "question" -> 0 for yes; --yes or no keyboard answers yes
     [ "$YES" = yes ] && return 0
-    [ -t 0 ] || return 0
-    local a; printf '   %s [Y/n] ' "$1"; read -r a || a=y
+    [ -n "$TTY" ] || return 0
+    local a; printf '   %s [Y/n] ' "$1"; read -r a < "$TTY" || a=y
     case "$a" in n*|N*) return 1 ;; *) return 0 ;; esac
 }
 logged() { "$@" >> "$LOG" 2>&1; }          # run, output to the log only
@@ -58,7 +58,12 @@ logged() { "$@" >> "$LOG" 2>&1; }          # run, output to the log only
 if [ "$(id -u)" != 0 ]; then
     command -v sudo >/dev/null || die "run me as root (log in as root, or: su -c 'bash arch-dell.sh')."
     [ -z "$TARGET" ] && TARGET=$(id -un)
-    exec sudo bash "$0" --user "$TARGET" $([ "$YES" = yes ] && echo --yes) $([ "$AUTOSTART" = no ] && echo --no-autostart) $([ "$APPROVE" = no ] && echo --no-approve)
+    self=$0
+    if [ ! -f "$self" ]; then                # came through a pipe: sudo needs a file to run
+        self=$(mktemp /tmp/arch-dell.XXXXXX.sh)
+        curl -fsSL https://raw.githubusercontent.com/Aaryan-25/lantern-menu/main/arch-dell.sh -o "$self" || die "couldn't download myself again; save me as a file and run: bash arch-dell.sh"
+    fi
+    exec sudo bash "$self" --user "$TARGET" $([ "$YES" = yes ] && echo --yes) $([ "$AUTOSTART" = no ] && echo --no-autostart) $([ "$APPROVE" = no ] && echo --no-approve)
 fi
 : > "$LOG" 2>/dev/null || LOG=/tmp/lantern-install.log
 echo "lantern arch-dell.sh, $(date)" >> "$LOG"
@@ -83,16 +88,16 @@ if [ -z "$TARGET" ]; then
     if [ "$(echo "$users" | grep -c .)" = 1 ]; then TARGET=$users
     elif [ -n "$users" ]; then
         say "People on this computer: $(echo $users)"
-        [ -t 0 ] || die "more than one user here: run me with --user NAME."
-        printf '   Who is Lantern for? '; read -r TARGET
+        [ -n "$TTY" ] || die "more than one user here: run me with --user NAME."
+        printf '   Who is Lantern for? '; read -r TARGET < "$TTY"
     fi
 fi
 if [ -z "$TARGET" ] || ! id "$TARGET" >/dev/null 2>&1; then
-    [ -z "$TARGET" ] && { say "There's no user yet (only root). Lantern needs one."; [ -t 0 ] || die "run me with --user NAME."; printf '   A name for the new user (small letters, like aaryan): '; read -r TARGET; }
+    [ -z "$TARGET" ] && { say "There's no user yet (only root). Lantern needs one."; [ -n "$TTY" ] || die "run me with --user NAME."; printf '   A name for the new user (small letters, like aaryan): '; read -r TARGET < "$TTY"; }
     echo "$TARGET" | grep -qE '^[a-z_][a-z0-9_-]{0,30}$' || die "'$TARGET' can't be a user name: small letters, numbers, - and _."
     useradd -m -G wheel -s /bin/bash "$TARGET" || die "couldn't create the user $TARGET."
     say "Created $TARGET. Now choose their password:"
-    until passwd "$TARGET"; do say "Try again."; done
+    until passwd "$TARGET" < "${TTY:-/dev/stdin}"; do say "Try again."; done
 fi
 HOMEDIR=$(getent passwd "$TARGET" | cut -d: -f6)
 [ -d "$HOMEDIR" ] || die "$TARGET has no home folder ($HOMEDIR)."
@@ -154,8 +159,8 @@ fi
 # ------------------------------------------------------------------ 4. Lantern
 step "Building Lantern"
 SRC=$HOMEDIR/lantern-menu
-HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
-if [ -f "$HERE/src/main.c" ] && [ "$HERE" != "$SRC" ]; then          # run from a copy (a USB stick): use it
+HERE=""; [ -f "$0" ] && HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+if [ -n "$HERE" ] && [ -f "$HERE/src/main.c" ] && [ "$HERE" != "$SRC" ]; then          # run from a copy (a USB stick): use it
     say "Using the copy of Lantern next to this script ($HERE)."
     rm -rf "$SRC.new"; cp -r "$HERE" "$SRC.new" && rm -rf "$SRC" && mv "$SRC.new" "$SRC" && chown -R "$TARGET": "$SRC" \
         || die "couldn't copy Lantern to $SRC."

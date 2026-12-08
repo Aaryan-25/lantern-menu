@@ -16,15 +16,13 @@ libraries, builds SDL3 from source when your system doesn't package it, builds L
 `--check` (only say what's missing), `--yes`. On any other Linux it builds with what's there and says in plain
 words what to install if something is missing.
 
-**Dell Latitude 3180 on Arch:** on a bare Arch install, `arch-dell.sh` does everything: packages, the
-desktop, the settings in `configs/arch-dell-latitude-3180.conf`, services, admin approval and starting at
-log-in:
+**Dell Latitude 3180 on Arch:** on a bare Arch install, connected to the internet, this one line does
+everything (packages, the desktop, the settings in `configs/arch-dell-latitude-3180.conf`, services, admin
+approval, starting at log-in):
 ```
-curl -fsSLO https://raw.githubusercontent.com/Aaryan-25/lantern-menu/main/arch-dell.sh
-bash arch-dell.sh
+curl -fsSL https://raw.githubusercontent.com/Aaryan-25/lantern-menu/main/arch-dell.sh | bash
 ```
-While the repository is private, copy the lantern-menu folder to the laptop instead and run
-`bash lantern-menu/arch-dell.sh`.
+Or from a copy of this folder (a USB stick): `bash lantern-menu/arch-dell.sh`.
 
 ## Build and run by hand (Linux)
 You need a C compiler, `make`, `pkg-config`, **SDL3** and the **OpenGL ES 3** headers (`libgles-dev` on Debian/Ubuntu, `mesa` on Arch, `mesa-libGLES-devel` on Fedora).
