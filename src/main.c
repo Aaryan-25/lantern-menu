@@ -5,7 +5,7 @@
  *             or PLAIN (draw/plain.c): sand when the graphics chip offers OpenGL ES 3.0, PLAIN when it doesn't
  *
  *   lantern-menu                       the menu
- *   lantern-menu fate [TAB [/ PAGE]]   straight into FATE        lantern-menu info    the guides
+ *   lantern-menu fate [TAB [/ PAGE]]   straight into SETTINGS        lantern-menu info    the guides
  *   lantern-menu slumber               the SLUMBER menu          lantern-menu alert TEXT
  *   lantern-menu --check               every mistake in lantern.conf
  *   lantern-menu --get ROW | --set ROW VALUE | --look KEY [VALUE]

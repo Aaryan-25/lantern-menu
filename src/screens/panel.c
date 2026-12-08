@@ -1,5 +1,5 @@
-/* screens/panel.c: FATE, the settings panel. Two halves:
- *   the tabs: built from lantern.conf, plus MIMIC (the look, always there) and MISTAKES (when the file has some)
+/* screens/panel.c: SETTINGS, the settings panel. Two halves:
+ *   the tabs: built from lantern.conf, plus APPEARANCE (the look, always there) and PROBLEMS (when the file has some)
  *   the panel: tabs along the top, a tab's pages on the left, a page's rows on the right, help at the bottom.
  * A row never runs anything itself: it asks commands.c, and the answer comes back to got_value / applied.
  * How the panel looks (its picture) is in panel_draw.c. */
@@ -13,20 +13,20 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* ------------------------------------------------------------------ the tabs: the file's, MIMIC, MISTAKES */
+/* ------------------------------------------------------------------ the tabs: the file's, APPEARANCE, PROBLEMS */
 /* free every row's live state */
 static void free_live(void) {
     for (int i = 0; i < S.nlives; i++) { free(S.lives[i].value); free(S.lives[i].pick); free(S.lives[i].msg); free(S.lives[i].buf); free(S.lives[i].details); }
     free(S.lives); S.lives = NULL; S.nlives = 0;
 }
-/* a built-in row (MIMIC, MISTAKES) */
+/* a built-in row (APPEARANCE, PROBLEMS) */
 static void add_row(Page *p, int kind, const char *label, const char *help, const char *look_key) {
     p->rows = realloc(p->rows, sizeof *p->rows * (p->nrows + 1));
     Row *r = &p->rows[p->nrows++]; memset(r, 0, sizeof *r);
     r->kind = kind; snprintf(r->label, sizeof r->label, "%s", label); r->help = help ? strdup(help) : NULL; r->look_key = look_key;
     strcpy(r->where, "built in");
 }
-/* S.tabs: the file's tabs, MIMIC (built in, or after the file's own MIMIC pages), MISTAKES; every row gets a live state */
+/* S.tabs: the file's tabs, APPEARANCE (built in, or after the file's own APPEARANCE pages), PROBLEMS; every row gets a live state */
 static void build_tabs(void) {
     static const char *groups[][12] = {
         { "Theme and colours", "face", "night_light", "red_alert", "void", "shade", "mist", "text", "pale", NULL },
@@ -37,7 +37,7 @@ static void build_tabs(void) {
         { "Keys", "back_key", "close_key", "keyboard_layout", NULL },
         { "Sounds", "sounds", "sound_volume", NULL },
     };
-    /* (the MIMIC and MISTAKES tabs are rebuilt each time) */
+    /* (the APPEARANCE and PROBLEMS tabs are rebuilt each time) */
     for (int p = 0; p < S.mimic.npages; p++) { for (int i = 0; i < S.mimic.pages[p].nrows; i++) free(S.mimic.pages[p].rows[i].help); free(S.mimic.pages[p].rows); }
     free(S.mimic.pages); memset(&S.mimic, 0, sizeof S.mimic);
     for (int p = 0; p < S.mistakes.npages; p++) { for (int i = 0; i < S.mistakes.pages[p].nrows; i++) free(S.mistakes.pages[p].rows[i].help); free(S.mistakes.pages[p].rows); }
@@ -69,11 +69,11 @@ static void build_tabs(void) {
         }
     }
     free(S.tabs);
-    /* the file's own MIMIC tab (if it has one) gets the built-in look pages after its own. They're added to the end
+    /* the file's own APPEARANCE tab (if it has one) gets the built-in look pages after its own. They're added to the end
        of that tab's own page list (so a live page there is changed in one place); the conf's page count stays its own,
        so freeing the conf frees only its own pages' rows, and the built-in ones stay S.mimic's */
     int own = -1;
-    for (int i = 0; i < S.conf->ntabs; i++)                    /* (MIMIC: its old name) */
+    for (int i = 0; i < S.conf->ntabs; i++)                    /* (APPEARANCE: its old name) */
         if (!strcasecmp(S.conf->tabs[i].name, "APPEARANCE") || !strcasecmp(S.conf->tabs[i].name, "MIMIC")) own = i;
     S.ntabs = S.conf->ntabs + (own < 0 ? 1 : 0) + (S.conf->nerrors ? 1 : 0);
     S.tabs = calloc(S.ntabs, sizeof *S.tabs);
@@ -144,7 +144,7 @@ Live *live(Row *r) { return &S.lives[r->idx]; }
 void setstr(char **p, const char *v) { free(*p); *p = v ? strdup(v) : NULL; }
 
 /* ------------------------------------------------------------------ rows: reading values */
-/* run the row's read command (a MIMIC row reads the look instead) */
+/* run the row's read command (a APPEARANCE row reads the look instead) */
 void read_row(Row *r) {
     Live *lv = live(r);
     if (r->look_key) { setstr(&lv->value, L(r->look_key)); if (!lv->touched) setstr(&lv->pick, lv->value); return; }
@@ -220,7 +220,7 @@ Row *row_by_idx(int idx) {
     return NULL;
 }
 
-/* ------------------------------------------------------------------ pages: changing, links, opening FATE */
+/* ------------------------------------------------------------------ pages: changing, links, opening SETTINGS */
 /* show the open page (with sand flying to it, when the look says so) */
 void page_change(bool first, bool tab) {
     refresh_page();
@@ -264,7 +264,7 @@ static void go_link(const char *to) {
     }
 }
 
-/* open FATE, at TARGET (TAB [/ PAGE]) if given */
+/* open SETTINGS, at TARGET (TAB [/ PAGE]) if given */
 void open_panel(const char *target) {
     S.mode = M_PANEL;
     if (target && *target) go_link(target);
@@ -277,7 +277,7 @@ void value_out(Row *r, Live *lv, char *buf, int n) {
     else snprintf(buf, n, "%s", lv->pick ? lv->pick : "");
 }
 
-/* Enter: run the row's command with the picked value (a link opens, a MIMIC row writes the look) */
+/* Enter: run the row's command with the picked value (a link opens, a APPEARANCE row writes the look) */
 void apply_row(Row *r) {
     if (!r || !row_selectable(r)) return;                     /* a section, note or table does nothing */
     Live *lv = live(r);
@@ -301,7 +301,7 @@ void apply_row(Row *r) {
         return;
     }
     if (r->kind == K_LINK) {
-        if (!r->to) return;                                   /* (MISTAKES lists it) */
+        if (!r->to) return;                                   /* (PROBLEMS lists it) */
         int was = S.tab; go_link(r->to); if (S.focus_rows) focus_first_row(); page_change(false, S.tab != was); return;
     }
     /* (pg: the open page, from above) */

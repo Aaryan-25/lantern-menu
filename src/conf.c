@@ -1,5 +1,5 @@
 /* conf.c: reads lantern.conf (and what it includes). Nothing here draws or runs anything.
- * A broken line never stops Lantern: it becomes an error that the MISTAKES tab shows. */
+ * A broken line never stops Lantern: it becomes an error that the PROBLEMS tab shows. */
 #define _GNU_SOURCE
 #include "conf.h"
 #include <ctype.h>
@@ -389,7 +389,7 @@ static void read_file(Conf *c, const char *path, State *st, int depth) {
 }
 
 /* ------------------------------------------------------------------ after reading: what each row still needs, and sub-pages */
-/* mistakes a row can't work with go to MISTAKES; sub-pages get a row in their parent that opens them */
+/* mistakes a row can't work with go to PROBLEMS; sub-pages get a row in their parent that opens them */
 static void check_rows(Conf *c) {
     for (int t = 0; t < c->ntabs; t++) for (int p = 0; p < c->tabs[t].npages; p++) for (int i = 0; i < c->tabs[t].pages[p].nrows; i++) {
         Row *r = &c->tabs[t].pages[p].rows[i];
@@ -469,7 +469,7 @@ void conf_free(Conf *c) {
 
 /* change one look line in the file itself, keeping every other line and note */
 
-/* ------------------------------------------------------------------ MIMIC: writing one look setting back into the file */
+/* ------------------------------------------------------------------ APPEARANCE: writing one look setting back into the file */
 /* the file that holds the `look` section: the main file, or the first included one that has it */
 static bool has_look(const char *path) {
     FILE *f = fopen(path, "r"); if (!f) return false;

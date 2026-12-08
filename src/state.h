@@ -58,7 +58,7 @@ typedef struct {
     /* lantern.conf */
     Conf *conf; char path[512];
     time_t mtimes[16];
-    Tab *tabs; int ntabs;              /* the file's tabs, MIMIC and MISTAKES */
+    Tab *tabs; int ntabs;              /* the file's tabs, APPEARANCE and PROBLEMS */
     Tab mimic, mistakes;
     Live *lives; int nlives;
     int gen;                           /* goes up each time lantern.conf is read: results from before are dropped */

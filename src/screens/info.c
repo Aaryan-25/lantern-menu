@@ -55,11 +55,28 @@ void info_load(void) {               /* the chosen guide, wrapped to the reading
     FILE *f = fopen(S.guides[S.guide], "r"); if (!f) return;
     float base = ui_px() * 0.85f;
     float width = S.W * 0.58f;
-    char l[4096]; bool code = false;
+    char l[4096]; bool code = false, in_table = false;
     while (fgets(l, sizeof l, f)) {
         l[strcspn(l, "\n")] = 0;
         if (!strncmp(l, "```", 3)) { code = !code; continue; }
         char kind = code ? 'c' : l[0] == '#' ? 'h' : (l[0] == '-' || l[0] == '*') && l[1] == ' ' ? 'b' : l[0] == '|' ? 't' : 'p';
+        if (kind == 't') {                              /* a table: its line of dashes goes; the first row (the
+                                                         * column names) stays grey, each other row reads like a
+                                                         * list item: "first — second · third" */
+            if (strspn(l, "|-: ") == strlen(l)) continue;
+            char row[4096] = "", *c = l + 1; int col = 0;
+            if (in_table) snprintf(row, sizeof row, "- ");
+            while (*c) {
+                char *end = strchr(c, '|'); if (!end) end = c + strlen(c);
+                while (*c == ' ' && c < end) c++;
+                char *e = end; while (e > c && e[-1] == ' ') e--;
+                if (e > c) { size_t n = strlen(row); snprintf(row + n, sizeof row - n, "%s%.*s", col == 0 ? "" : col == 1 ? "  —  " : "  ·  ", (int) (e - c), c); col++; }
+                c = *end ? end + 1 : end;
+            }
+            if (in_table) kind = 'b';
+            in_table = true;
+            snprintf(l, sizeof l, "%s", row);
+        } else in_table = false;
         char *t = l; while (*t == '#') t++; while (*t == ' ' && kind == 'h') t++;
         char clean[4096]; size_t k = 0;                 /* plain words: no ** or ` marks, links as their words */
         for (char *c = t; *c && k < sizeof clean - 1; c++) {
@@ -134,7 +151,6 @@ unsigned char *read_picture(void) {
     int top = S.guide - vis + 1 > 0 ? S.guide - vis + 1 : 0;
     for (int i = top; i < S.nguides && i < top + vis; i++) {
         int y = y0 + (i - top) * LH; bool on = i == S.guide;
-        if (on && !S.reading_text) rect(LX - 10, y - LH / 2 + 2, RX - 30, y + LH / 2 - 2, S.t_shade);
         hit_add(H_GUIDE, i, 0, LX - 10, y - LH / 2, RX - 30, y + LH / 2);
         char t[64]; snprintf(t, sizeof t, "%.40s", S.gtitle[i]);
         draw_text(S.crisp, NULL, W, H, LX + (on ? 22 : 0), y, t, on ? S.t_pale : S.t_mist, f, 'l', 1);
@@ -148,7 +164,8 @@ unsigned char *read_picture(void) {
         draw_text(S.crisp, NULL, W, H, RX, y0 + (i - S.scroll) * RL, l + 1, c, k == 'h' ? fr * 1.15f : fr, 'l', 1);
     }
     if (S.nlines > rvis) { char b[48]; snprintf(b, sizeof b, "%d%%", (S.scroll + rvis) * 100 / S.nlines > 100 ? 100 : (S.scroll + rvis) * 100 / S.nlines); draw_text(S.crisp, NULL, W, H, W - M, H * 0.84f, b, S.t_mist, fs, 'r', 1); }
-    draw_text(S.crisp, NULL, W, H, M, H * 0.92f, S.reading_text ? "↑↓ read    PgUp PgDn a page    Esc the list" : "Q E shelves    ↑↓ choose    → read    F find    Esc menu", S.t_pale, fs, 'l', 1);
+    if (!S.hints) draw_text(S.crisp, NULL, W, H, W - M, H * 0.92f, "?", S.t_mist, fs, 'r', 1);   /* ? shows the keys */
+    else draw_text(S.crisp, NULL, W, H, M, H * 0.92f, S.reading_text ? "↑↓ read    PgUp PgDn a page    Esc the list" : "Q E shelves    ↑↓ choose    → read    F find    Esc menu", S.t_pale, fs, 'l', 1);
     S.lamp_row[0] = S.reading_text ? RX - 20 : LX - 2; S.lamp_row[1] = S.reading_text ? y0 : y0 + (S.guide - top) * LH;
     return S.crisp;
 }
@@ -163,6 +180,7 @@ void read_key(SDL_Keycode k, bool back) {
         else if (k == SDLK_BACKSPACE && *S.query) { S.query[strlen(S.query) - 1] = 0; info_list(); info_load(); }
         S.dirty = true; return;
     }
+    if (k == SDLK_F1 || k == SDLK_SLASH) { S.hints = !S.hints; S.dirty = true; return; }   /* ? or F1: the keys */
     if (S.reading_text) {
         if (k == SDLK_DOWN) S.scroll = S.scroll + 1 < S.nlines ? S.scroll + 1 : S.scroll;
         else if (k == SDLK_UP) S.scroll = S.scroll > 0 ? S.scroll - 1 : 0;

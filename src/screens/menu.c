@@ -2,7 +2,7 @@
  * With sand, the words are made of grains (menu_homes); with no sand, they're painted sharp (menu_picture).
  * What a word does is its action in lantern.conf:
  *   continue               the programs that are open (from the Lantern desktop, or wmctrl on X11); hidden when none
- *   panel [TAB [/ PAGE]]   open FATE          info [DIR]   open the guide reader
+ *   panel [TAB [/ PAGE]]   open SETTINGS          info [DIR]   open the guide reader
  *   menu NAME              another menu       back         the main menu
  *   run COMMAND            run it and close   logout       leave the Lantern desktop (elsewhere: close)
  *   anything else: run it as a command and close */

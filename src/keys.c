@@ -3,7 +3,7 @@
  *   menu        up/down (or W S, K J, Tab) move, Enter/Space/right choose, the back key goes back or closes;
  *               in CONTINUE's list, the close key (Delete) closes that program
  *   INFO        handed to read_key (screens/info.c)
- *   FATE        Q E tabs, up/down move, right/Enter open a page (or a sub-page), left/right pick, Enter apply,
+ *   SETTINGS        Q E tabs, up/down move, right/Enter open a page (or a sub-page), left/right pick, Enter apply,
  *               back key (or left) back: from a sub-page up to its parent, from the rows to the pages, then the menu
  *   anywhere    B or I turns the paper over: shadow <-> negative (yinyang.c)
  * The back key is the look's `back_key` (Escape unless changed). */
@@ -56,7 +56,7 @@ static void menu_key(SDL_Keycode k, bool back) {
     S.dirty = true;
 }
 
-/* FATE: typing in a text row, tabs, pages, rows, picking and applying */
+/* SETTINGS: typing in a text row, tabs, pages, rows, picking and applying */
 static void panel_key(SDL_Keycode k, bool back) {
     Page *page = cur_page();
     Row *r = S.focus_rows && page && page->nrows ? &page->rows[S.row] : NULL;
@@ -121,7 +121,7 @@ static void key_do(SDL_Keycode k, bool force_back) {
     if (S.idle) { S.erase_goal = 0; S.idle = false; return; }       /* any key brings the words back */
     S.footer[0] = 0;
     Page *tp = S.mode == M_PANEL && S.focus_rows ? cur_page() : NULL;   /* typing in a text row: B and I are letters */
-    bool typing = tp && S.row < tp->nrows && live(&tp->rows[S.row])->buf;
+    bool typing = (tp && S.row < tp->nrows && live(&tp->rows[S.row])->buf) || (S.mode == M_READ && S.typing_query);
     if (!typing && (k == SDLK_B || k == SDLK_I)) { yinyang_flip(); return; }    /* turn the paper over (yinyang.c) */
     bool back = force_back || is_key(k, L("back_key"));
     if (S.mode == M_MENU) menu_key(k, back);

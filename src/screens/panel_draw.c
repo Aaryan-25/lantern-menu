@@ -1,4 +1,4 @@
-/* screens/panel_draw.c: how FATE looks. One picture, painted from the top:
+/* screens/panel_draw.c: how SETTINGS looks. One picture, painted from the top:
  *   the tabs along the top; the tab's pages on the left (sub-pages aren't there; the one you're in lights its parent);
  *   above the rows, where you are, when in a sub-page; the rows (a section, a note and a table take their own height;
  *   the list scrolls so the chosen row fits), each with its value on the row; on a wide screen, the pane on the right

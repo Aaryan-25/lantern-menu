@@ -21,7 +21,7 @@ typedef struct {
     bool admin_read;                      /* admin all: its read and details run as the system too (plain admin: only set/run) */
     int timeout;                          /* timeout SECONDS: how long its commands may take (0: 8 to read, 60 to apply) */
     double every;
-    const char *look_key;                 /* MIMIC rows: the look setting they change */
+    const char *look_key;                 /* APPEARANCE rows: the look setting they change */
     int idx;                              /* this row's live state (lantern-menu) */
     char action[128];                     /* a live page's row: what `do` gets as {action} */
     char *value0;                         /* a live page's row: the value it printed */

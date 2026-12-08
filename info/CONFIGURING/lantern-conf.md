@@ -2,7 +2,7 @@
 
 `~/.config/shadow/lantern.conf` is the whole program: the menu's words, the look, and SETTINGS's tabs, pages and rows.
 Save it and lantern-menu redraws itself at once, wherever you are in it. `lantern-menu --check` lists every mistake with its line. A mistake never stops it: the rest still works, and a
-**MISTAKES** tab (in red) shows what's wrong.
+**PROBLEMS** tab shows what's wrong. New to the file? Read `USING/0-start-here.md` first.
 
 ## The shape
 ```
@@ -70,7 +70,7 @@ its error is shown in red. A read may take 8 seconds, a change 60, then it's sto
 Under `look`, one line per setting: `face`, `drawing` (auto, plain), `animations`, `drift`, `dust`, `transitions`, `transition_speed`,
 `lamp`, `lamp_size`, `lamp_glow`, `lamp_speed`, `ring`, `shine`, `diamond`, `picture`, `idle`, `waking`,
 `night_light`, `sounds`, `sound_volume`, `red_alert`, `smoothness`, `font`, `font_size`, and the colours
-`void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The APPEARANCE tab lists every choice. `transitions` is everywhere, tabs or off. `picture` is `moon`, the path of
+`void`, `shade`, `mist`, `text`, `pale` (`#rrggbb`). The APPEARANCE tab lists every choice. `transitions` is everywhere, tabs or off. `picture` is `none` (the default: the words move to the middle), `moon`, the path of
 a PNG or JPEG, or `run COMMAND`: a script, run each time the menu opens (and every `picture_every` seconds),
 that prints a picture's path, or any lines of words, which are drawn as the picture.
 
@@ -78,15 +78,15 @@ that prints a picture's path, or any lines of words, which are drawn as the pict
 ```
 menu                         the main menu
   word  SETTINGS      panel      open SETTINGS (or: panel DEVICE / Sound)
-  word  INFO      info       the guide reader (or: info /some/folder)
-  word  SLUMBER   menu SLUMBER
-  word  CLOSE     quit
-menu SLUMBER                 another menu, opened by `menu SLUMBER`
-  word  SLEEP     run systemctl suspend
+  word  GUIDES    info       the guide reader (or: info /some/folder)
+  word  POWER     menu POWER
+menu POWER                   another menu, opened by `menu POWER`
+  word  SLEEP     run loginctl suspend
+  word  "LOG OUT" logout
   word  BACK      back
 ```
 A word's action: `continue` (your open programs; shown only when there are some), `panel`, `info`,
-`menu NAME`, `back`, `quit`, or `run COMMAND` (the menu closes and the command runs). Quote words with spaces: `word "SWITCH OFF" run systemctl poweroff`.
+`menu NAME`, `back`, `quit`, `logout`, or `run COMMAND` (the menu closes and the command runs). Quote words with spaces: `word "SWITCH OFF" run systemctl poweroff`.
 
 ## Corners
 ```
@@ -94,6 +94,7 @@ corner
   top-right  every 30  date +%H:%M
 ```
 `top-left`, `top-right`, `bottom-left`, `bottom-right`: a command's first line, shown in that corner of the menu.
+None are set by default.
 
 ## Examples
 A whole page for a script of yours:
@@ -143,11 +144,11 @@ tab DEVICE
       read   nmcli -t -f SSID,SIGNAL device wifi list | tr ':' '|'
 ```
 `page PARENT / NAME` is a page inside another: it isn't in the list on the left; its parent gets a row with
-its name and › that opens it (unless the parent already has a `link` to it). A line above the rows shows where
+its name (a › shows when it's chosen) that opens it (unless the parent already has a `link` to it). A line above the rows shows where
 you are (DEVICE › Wi-Fi › Networks nearby), and Esc (or ←) goes back up to the parent.
 
 ## The pane on the right
-On a wide screen, the chosen row's name, its `help`, its whole value (when it's too long for the row) and what
+Hidden until you press `?` (or F1); a small `?` at the bottom right says it's there. Then, on a wide screen, the chosen row's name, its `help`, its whole value (when it's too long for the row) and what
 its `details` command prints show on the right. On a narrow screen the help shows at the bottom instead.
 
 ## Splitting it up

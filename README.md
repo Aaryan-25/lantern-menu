@@ -1,6 +1,6 @@
 # lantern-menu
 
-A game-like menu made of sand (a lamp for a cursor, a carved diamond, the moon, dust in the air) and SETTINGS, a
+A game-like menu made of sand (a lamp for a cursor, dust in the air, black and white) and SETTINGS, a
 settings panel whose tabs, pages and rows all come from one text file, `lantern.conf`. It's one standalone
 program: no desktop of its own needed. It started as the menu of Golem's Lantern desktop.
 
@@ -17,27 +17,31 @@ On older systems, build SDL3 from github.com/libsdl-org/SDL (cmake) first.
 ```
 ./lantern-menu                     the menu
 ./lantern-menu --daemon            stay running, hidden: then ./lantern-menu shows it at once
-./lantern-menu --send hide         tell the running one (show, fate ..., hide, reload, quit)
+./lantern-menu --send hide         tell the running one (show, settings ..., hide, reload, quit)
 ./lantern-menu settings DEVICE / Sound  straight to a page of SETTINGS
 ./lantern-menu --check             every mistake in lantern.conf, with its line
 ./lantern-menu --set Volume 40     change a row without opening anything
 make install                       to /usr/local (PREFIX=... to change)
 ```
 Bind a key (the Windows key, say) to `lantern-menu` in your desktop's keyboard settings. Turn on
-**APPEARANCE → Starting → Start with my computer** and it starts hidden at log-in, so the key opens it at once.
+**APPEARANCE → Startup → Start with my computer** and it starts hidden at log-in, so the key opens it at once.
 Keys, the mouse (hover, click, right click for back, the wheel) and **B** to turn the paper over
 (black ↔ white) all work everywhere. **CONTINUE** lists your open programs on X11 desktops with `wmctrl`.
 
 **Effects** (the yin-yang `flip`, the lamp's `ring`, `gather`, `blow`, `notify TEXT` …) can be set off by
 events (an alert, a notification, a row failing), on a timer, by a `watch` (a command whose output changed: the
-charger, the network), by any row's command, or from outside with `lantern-menu --send`. The picture on the right
-can be a script: what it prints (a picture's path, or words) is drawn there.
+charger, the network), by any row's command, or from outside with `lantern-menu --send`. There is no picture by default; the one on the right
+can be the moon, your own image, or a script: what it prints (a picture's path, or words) is drawn there.
 
 SETTINGS pages can have **sub-pages** (go deeper with →, back with Esc), **sections**, **notes**, **meters** and
 **tables**, and any row can have a `details` command whose output shows in the pane on the right.
 
 The first run copies `lantern.conf` to `~/.config/shadow/lantern.conf`. Change that copy: saved changes show
-at once. Every line is explained in `info/BUILD/lantern-conf.md`.
+at once. Every line is explained in `info/CONFIGURING/lantern-conf.md`.
+
+**New to this?** Read `info/USING/0-start-here.md` first (it also opens first in GUIDES): what the
+pieces are, where every file lives, how to edit the settings file safely, and what to do when something breaks.
+A full example for a real laptop is `configs/void-asus.conf`.
 
 ## Where things are
 ```

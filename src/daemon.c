@@ -1,7 +1,7 @@
 /* daemon.c: staying in the background, and being told what to do.
  *   lantern-menu --daemon          start hidden and stay running (log-in starts it; see `Start with my computer`)
  *   lantern-menu                   if one is running, it just shows; otherwise it starts as a normal program
- *   lantern-menu fate WEAVE        the same, opening there
+ *   lantern-menu fate DEVICE        the same, opening there
  *   lantern-menu --send WORDS      tell the running one: show | slumber | fate [TAB [/ PAGE]] | info | alert TEXT
  *                                  | reload | hide | quit
  * They talk through a small socket file, lantern-menu.sock, in runtime_dir() ($XDG_RUNTIME_DIR, or a private

@@ -143,7 +143,7 @@ static void *job_main(void *a) {
 
 /* start a command in the background; its result comes back as an event of KIND for row/line IDX */
 void job(int kind, int idx, const char *cmd, bool admin, bool secret, int timeout, const char *value) {
-    if (!cmd || !*cmd) return;                                  /* nothing to run (MISTAKES says so) */
+    if (!cmd || !*cmd) return;                                  /* nothing to run (PROBLEMS says so) */
     Job *j = calloc(1, sizeof *j);
     j->kind = kind; j->idx = idx; j->gen = S.gen; j->cmd = strdup(cmd); j->admin = admin; j->secret = secret; j->timeout = timeout; j->value = value ? strdup(value) : NULL;
     pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);

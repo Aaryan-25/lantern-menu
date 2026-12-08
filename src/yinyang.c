@@ -1,7 +1,7 @@
 /* yinyang.c: turning the paper over. B (or I) swaps the two faces, shadow (light on black) and negative
  * (ink on white paper), from the old Golem's realm: the screen dims for a moment, black and white change
  * places in the dark, and it comes back the other way round. The new face is saved in lantern.conf
- * (look → face), the same as choosing it in MIMIC. */
+ * (look → face), the same as choosing it in APPEARANCE. */
 #include "state.h"
 #include <math.h>
 #include <stdio.h>
