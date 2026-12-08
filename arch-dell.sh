@@ -6,6 +6,9 @@
 #   curl -fsSLO https://raw.githubusercontent.com/Aaryan-25/lantern-menu/main/arch-dell.sh
 #   bash arch-dell.sh
 #
+# (While the repository is private, that download needs a login. Instead, copy the whole lantern-menu folder to
+#  the laptop, on a USB stick, and run:  bash lantern-menu/arch-dell.sh  It then uses that copy.)
+#
 # What it does, in order (it asks before starting, and once more before approving admin rows):
 #   1. checks: Arch, internet, which user Lantern is for (it can create one, with sudo rights)
 #   2. installs the packages: graphics, sound (PipeWire), Wi-Fi and Bluetooth (NetworkManager, bluez), power
@@ -32,7 +35,7 @@ while [ $# -gt 0 ]; do
         --user) TARGET=${2:-}; shift ;;
         --no-autostart) AUTOSTART=no ;;
         --no-approve) APPROVE=no ;;
-        -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "arch-dell.sh: I don't know '$1' (try --help)"; exit 2 ;;
     esac
     shift
@@ -151,8 +154,16 @@ fi
 # ------------------------------------------------------------------ 4. Lantern
 step "Building Lantern"
 SRC=$HOMEDIR/lantern-menu
-if [ -d "$SRC/.git" ]; then as_user git -C "$SRC" pull -q --ff-only >> "$LOG" 2>&1 || say "(couldn't update $SRC; using it as it is)"
-else as_user git clone -q "$REPO" "$SRC" >> "$LOG" 2>&1 || die "couldn't download Lantern from GitHub (see $LOG)."; fi
+HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+if [ -f "$HERE/src/main.c" ] && [ "$HERE" != "$SRC" ]; then          # run from a copy (a USB stick): use it
+    say "Using the copy of Lantern next to this script ($HERE)."
+    rm -rf "$SRC.new"; cp -r "$HERE" "$SRC.new" && rm -rf "$SRC" && mv "$SRC.new" "$SRC" && chown -R "$TARGET": "$SRC" \
+        || die "couldn't copy Lantern to $SRC."
+elif [ -d "$SRC/.git" ]; then as_user git -C "$SRC" pull -q --ff-only >> "$LOG" 2>&1 || say "(couldn't update $SRC; using it as it is)"
+elif [ -f "$SRC/src/main.c" ]; then say "Using $SRC."
+else as_user git clone -q "$REPO" "$SRC" >> "$LOG" 2>&1 || die "couldn't download Lantern from GitHub. The repository is private:
+   either make it public on github.com, or copy the whole lantern-menu folder to this laptop (a USB stick)
+   and run:  bash lantern-menu/arch-dell.sh"; fi
 as_user make -C "$SRC" clean >> "$LOG" 2>&1
 as_user env PKG_CONFIG_PATH="$PKG_CONFIG_PATH" make -C "$SRC" -j"$(nproc)" >> "$LOG" 2>&1 || { tail -15 "$LOG"; die "Lantern didn't build (see $LOG)."; }
 [ -x "$SRC/lantern" ] || die "the Lantern desktop didn't build (see $LOG)."

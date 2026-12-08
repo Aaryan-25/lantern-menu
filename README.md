@@ -23,6 +23,8 @@ log-in:
 curl -fsSLO https://raw.githubusercontent.com/Aaryan-25/lantern-menu/main/arch-dell.sh
 bash arch-dell.sh
 ```
+While the repository is private, copy the lantern-menu folder to the laptop instead and run
+`bash lantern-menu/arch-dell.sh`.
 
 ## Build and run by hand (Linux)
 You need a C compiler, `make`, `pkg-config`, **SDL3** and the **OpenGL ES 3** headers (`libgles-dev` on Debian/Ubuntu, `mesa` on Arch, `mesa-libGLES-devel` on Fedora).
