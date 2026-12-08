@@ -171,3 +171,7 @@ there are two or more). The desktop also lets night-light programs such as wlsun
 An admin command that takes a value must check it before using it: once approved, any program running as you
 could call it with any value. See `configs/void-asus.conf` for the patterns (a `case` list of allowed values,
 names without `-` at the start, `/` or `..`).
+
+An admin command runs with an empty environment, apart from `PATH`, `$FATE_VALUE` (the value) and
+`$LANTERN_USER`: who asked (set by sudo, so it can be trusted). Use it for rows about the person, like
+changing their own password; check it isn't empty or `root` first.

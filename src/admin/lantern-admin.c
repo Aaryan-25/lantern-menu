@@ -120,7 +120,10 @@ static int run(const char *hash) {
     static char value[65536]; size_t k = fread(value, 1, sizeof value - 1, stdin); value[k] = 0;   /* the row's value */
     (void) secret;
     char *full = fill(cmd, value, true);                    /* the value only ever as "$FATE_VALUE" */
+    char who[64] = ""; const char *su = getenv("SUDO_USER");   /* set by sudo itself: who asked (for rows like a password change) */
+    if (su) snprintf(who, sizeof who, "%s", su);
     clearenv();
+    if (*who) setenv("LANTERN_USER", who, 1);
     setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
     setenv("FATE_VALUE", value, 1); setenv("LANTERN_VALUE", value, 1);
     execl("/bin/sh", "sh", "-c", full, (char *) NULL);
