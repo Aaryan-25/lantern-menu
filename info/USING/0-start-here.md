@@ -15,6 +15,11 @@ the same ones you could type in a terminal:
 So if you can do something in a terminal, you can make it a row. And if a row is wrong, it's almost always the
 command in it, which you can test by pasting it into a terminal.
 
+## Installing
+
+From the lantern-menu folder, run `sh install.sh`. It installs what's needed for your Linux, builds Lantern and
+puts it in /usr/local. `sh install.sh --check` only tells you what's missing; `--help` lists the rest.
+
 ## The three programs
 
 | Program | What it is | Do you need it? |

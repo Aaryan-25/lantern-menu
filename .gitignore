@@ -4,3 +4,4 @@ lantern-menu
 lantern
 compositor/xdg-shell-protocol.h
 lantern-admin
+.deps/

@@ -4,7 +4,19 @@ A game-like menu made of sand (a lamp for a cursor, dust in the air, black and w
 settings panel whose tabs, pages and rows all come from one text file, `lantern.conf`. It's one standalone
 program: no desktop of its own needed. It started as the menu of Golem's Lantern desktop.
 
-## Build and run (Linux)
+## Install (any Linux)
+```
+git clone https://github.com/Aaryan-25/lantern-menu
+cd lantern-menu
+sh install.sh
+```
+It finds your system (Alpine, Void, Debian, Ubuntu, Fedora, Arch, openSUSE and their relatives), installs the
+libraries, builds SDL3 from source when your system doesn't package it, builds Lantern and installs it to
+/usr/local. `sh install.sh --help` shows the options: `--here` (build in this folder only), `--no-desktop`,
+`--check` (only say what's missing), `--yes`. On any other Linux it builds with what's there and says in plain
+words what to install if something is missing.
+
+## Build and run by hand (Linux)
 You need a C compiler, `make`, `pkg-config`, **SDL3** and the **OpenGL ES 3** headers (`libgles-dev` on Debian/Ubuntu, `mesa` on Arch, `mesa-libGLES-devel` on Fedora).
 ```
 git clone https://github.com/Aaryan-25/lantern-menu && cd lantern-menu

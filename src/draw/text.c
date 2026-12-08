@@ -53,9 +53,11 @@ void fonts(void) {
     const char *main_paths[] = { strcmp(want, "default") ? want : "", env ? env : "", mine,
         "/usr/local/share/lantern-menu/fonts/lantern.ttf", "/usr/local/share/golem/GrenzeGotisch-Black.ttf",
         "/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-        "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", NULL };
+        "/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/dejavu-serif-fonts/DejaVuSerif-Bold.ttf",
+        "/usr/share/fonts/truetype/DejaVuSerif-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", NULL };
     const char *fb_paths[] = { "/usr/share/fonts/TTF/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/truetype/DejaVuSans.ttf",
         "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", NULL };
     S.has_font = load_font(&S.font, &S.font_data, main_paths);
     S.has_fallback = load_font(&S.fallback, &S.fallback_data, fb_paths);

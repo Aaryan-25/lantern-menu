@@ -20,7 +20,7 @@ HAVE_WLR := $(shell pkg-config --exists wlroots-0.19 && echo yes)
 all: lantern-menu lantern-admin $(if $(HAVE_WLR),lantern)
 
 lantern-menu: $(SRC) $(HDR)
-	$(CC) $(CFLAGS) -o $@ $(SRC) $(LDLIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(SRC) $(LDLIBS)
 
 # the small helper that lets approved admin rows run without a password (src/admin/lantern-admin.c)
 lantern-admin: src/admin/lantern-admin.c src/conf.c src/conf.h
