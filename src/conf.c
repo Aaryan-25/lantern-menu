@@ -40,7 +40,7 @@ const LookDef LOOK[] = {
     { "night_light", { "off", "warm", "warmer" }, "Night light", "Warmer light for the evening." },
     { "sounds", { "off", "on" }, "Menu sounds", "Soft sounds when moving and choosing." },
     { "sound_volume", { "50", "10", "25", "75", "100" }, "Sound volume (%)", "How loud the menu sounds are." },
-    { "red_alert", { "dark-red", "black-and-white" }, "Alert colour", "The one colour Lantern uses, for alerts and errors." },
+    { "red_alert", { "black-and-white", "dark-red" }, "Alert colour", "Alerts and errors in black and white (the default), or dark red." },
     { "smoothness", { "60", "30" }, "Smoothness (frames a second)", "30 saves battery; 60 is smoother." },
     { "font", { "default" }, "Font", "DEFAULT: Lantern's own letters (fonts/lantern.ttf), else DejaVu. Or the path of any TTF/OTF font." },
     { "font_size", { "normal", "small", "big", "huge" }, "Text size", "How big the letters are." },

@@ -28,7 +28,7 @@ static Layout layout(void) {
 }
 
 static void draw_tabs(const Layout *L) {
-    draw_text(S.crisp, NULL, L->W, L->H, L->M, L->H * 0.06f, "LANTERN · SETTINGS", S.t_mist, L->fs, 'l', 1);
+    /* (no title line: the tabs say where you are) */
     float gap = L->LH * 1.1f, room = L->W - 2 * L->M - text_width("Q ‹    › E", L->fs) - gap;
     float w[64]; int n = S.ntabs < 64 ? S.ntabs : 64, cur = S.tab % S.ntabs;
     for (int t = 0; t < n; t++) w[t] = text_width(S.tabs[t].name, L->ft);

@@ -119,7 +119,7 @@ unsigned char *read_picture(void) {
     float base = ui_px();
     float f = base, fs = base * 0.8f, ft = base * 1.15f, fr = base * 0.85f;
     int M = (int) (W * 0.06f), LH = (int) (base * 2.1f), RL = (int) (fr * 1.6f);
-    draw_text(S.crisp, NULL, W, H, M, H * 0.06f, "LANTERN · GUIDES", S.t_mist, fs, 'l', 1);
+    /* (no title line) */
     float x = M;
     if (S.query[0] || S.typing_query) { char q[160]; snprintf(q, sizeof q, "FIND: %s%s", S.query, S.typing_query ? "▏" : ""); draw_text(S.crisp, NULL, W, H, x, H * 0.11f, q, S.t_pale, ft, 'l', 1); }
     else for (int i = 0; i < S.nshelves; i++) {
