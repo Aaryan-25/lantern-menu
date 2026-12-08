@@ -58,6 +58,7 @@ void menu_load_sand(double length, float slow, bool gather) {
     if (!S.sandy) { S.dirty = true; return; }
     float *to = malloc(sizeof *to * (N_WORDS + N_PIC) * 3), *from = malloc(sizeof *from * (N_WORDS + N_PIC) * 3);
     menu_homes(to); memcpy(&to[N_WORDS * 3], S.scene, sizeof *to * N_PIC * 3);
+    if (S.no_pic) for (int k = 0; k < N_PIC; k++) memcpy(&to[(N_WORDS + k) * 3], &to[(k % N_WORDS) * 3], sizeof *to * 3);   /* no picture: into the words */
     if (gather) scattered(from, N_WORDS + N_PIC, 1.0f);
     else memcpy(from, S.grains_cur, sizeof *from * (N_WORDS + N_PIC) * 3);
     load_grains(from, to, length, slow, 0);

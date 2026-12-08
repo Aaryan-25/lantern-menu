@@ -68,6 +68,7 @@ static void panel_key(SDL_Keycode k, bool back) {
         S.dirty = true;
         return;
     }
+    if (k == SDLK_F1 || k == SDLK_SLASH) { S.hints = !S.hints; S.dirty = true; return; }   /* ? or F1: keys and the help pane */
     if (k == SDLK_Q || k == SDLK_E || k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) {   /* tabs */
         int d = (k == SDLK_E || k == SDLK_PAGEDOWN) ? 1 : -1;
         S.tab = (S.tab + d + S.ntabs) % S.ntabs; S.page = 0; S.row = 0; S.focus_rows = false;
@@ -119,7 +120,9 @@ static void key_do(SDL_Keycode k, bool force_back) {
     if (S.alert) { alert_key(k); return; }
     if (S.idle) { S.erase_goal = 0; S.idle = false; return; }       /* any key brings the words back */
     S.footer[0] = 0;
-    if (k == SDLK_B || k == SDLK_I) { yinyang_flip(); return; }    /* turn the paper over (yinyang.c) */
+    Page *tp = S.mode == M_PANEL && S.focus_rows ? cur_page() : NULL;   /* typing in a text row: B and I are letters */
+    bool typing = tp && S.row < tp->nrows && live(&tp->rows[S.row])->buf;
+    if (!typing && (k == SDLK_B || k == SDLK_I)) { yinyang_flip(); return; }    /* turn the paper over (yinyang.c) */
     bool back = force_back || is_key(k, L("back_key"));
     if (S.mode == M_MENU) menu_key(k, back);
     else if (S.mode == M_READ) read_key(k, back);

@@ -20,7 +20,7 @@ static Layout layout(void) {
     L.f = base; L.fs = base * 0.8f; L.ft = base * 1.15f; L.rl = base * 1.5f;
     L.LH = (int) (base * 2.1f); L.M = (int) (L.W * 0.06f);
     L.LX = L.M; L.RX = L.M + (int) (L.W * 0.2f);
-    L.pane = L.W >= 900;                                          /* room for the details pane on the right */
+    L.pane = L.W >= 900 && S.hints;                                          /* room for the details pane on the right */
     L.DX = L.pane ? L.W - L.M - (int) (L.W * 0.24f) : L.W - L.M;  /* where the rows end */
     L.VX = L.RX + (int) ((L.DX - L.RX) * (L.pane ? 0.42f : 0.5f));
     L.y0 = (int) (L.H * 0.2f); L.cap = (int) (L.H * 0.6f);
@@ -29,7 +29,7 @@ static Layout layout(void) {
 
 static void draw_tabs(const Layout *L) {
     /* (no title line: the tabs say where you are) */
-    float gap = L->LH * 1.1f, room = L->W - 2 * L->M - text_width("Q ‹    › E", L->fs) - gap;
+    float gap = L->LH * 1.1f, room = L->W - 2 * L->M - gap;
     float w[64]; int n = S.ntabs < 64 ? S.ntabs : 64, cur = S.tab % S.ntabs;
     for (int t = 0; t < n; t++) w[t] = text_width(S.tabs[t].name, L->ft);
     int first = 0;                                       /* too many to fit: start further along, so the open one shows */
@@ -45,7 +45,6 @@ static void draw_tabs(const Layout *L) {
         hit_add(H_TAB, t, 0, x - L->LH * 0.5f, L->H * 0.11f - L->ft, x1 + L->LH * 0.5f, L->H * 0.11f + L->ft);
         x = x1 + gap;
     }
-    draw_text(S.crisp, NULL, L->W, L->H, L->W - L->M, L->H * 0.11f, "Q ‹    › E", S.t_mist, L->fs, 'r', 1);
 }
 
 /* the left list: the tab's pages (not sub-pages); the one you're in, or the one it belongs to, is lit */
@@ -58,7 +57,6 @@ static int draw_pages(const Layout *L) {
     int top = at - vis + 1 > 0 ? at - vis + 1 : 0;
     for (int k = top; k < n && k < top + vis; k++) {
         int i = list[k], y = L->y0 + (k - top) * L->LH; bool on = i == lit;
-        if (on && !S.focus_rows) rect(L->LX - 10, y - L->LH / 2 + 2, L->RX - 30, y + L->LH / 2 - 2, S.t_shade);
         hit_add(H_PAGE, i, 0, L->LX - 10, y - L->LH / 2, L->RX - 30, y + L->LH / 2);
         text_fit(L->LX + (on ? 22 : 0), y, tab->pages[i].name, on ? S.t_pale : S.t_mist, L->f, L->RX - 34 - (L->LX + (on ? 22 : 0)), on && !S.focus_rows);
         if (on && S.diamond) diamond(S.crisp, NULL, L->W, L->H, L->LX + 6, y, L->f * 0.22f, S.t_pale);
@@ -103,7 +101,7 @@ static void draw_value(const Layout *L, Row *r, Live *lv, int i, int y, bool on)
         strcat(shown, "▏"); text_fit(VX, y, shown, S.t_pale, f, END - VX, true);
     } else if (r->kind == K_ACTION || r->kind == K_ERROR) {
         if (r->value0 && *r->value0) text_fit(VX, y, r->value0, vc, f, END - VX, on);
-    } else if (r->kind == K_LINK) { draw_text(S.crisp, NULL, W, H, VX, y, "›", S.t_mist, f, 'l', 1);
+    } else if (r->kind == K_LINK) {
     } else if (r->secret) { draw_text(S.crisp, NULL, W, H, VX, y, lv->value ? "••••••" : "", S.t_mist, f, 'l', 1);
     } else if (r->kind == K_SHOW || r->kind == K_TEXT) {
         const char *v = lv->value ? lv->value : lv->reading ? "…" : "";
@@ -189,7 +187,7 @@ static int draw_row(const Layout *L, Row *r, int i, int yt, int h) {
         return y;
     }
     hit_add(H_ROW, i, 0, L->RX - 14, yt, L->DX - 10, yt + h);
-    if (on) { rect(L->RX - 14, y - L->LH / 2 + 2, L->DX - 10, y + L->LH / 2 - 2, S.t_shade); draw_text(S.crisp, NULL, L->W, L->H, L->RX - 4, y, "›", S.t_pale, L->f, 'l', 1); }
+    if (on) { draw_text(S.crisp, NULL, L->W, L->H, L->RX - 4, y, "›", S.t_pale, L->f, 'l', 1); }
     RGB lc = r->kind == K_ERROR ? S.red : on ? S.t_pale : r->kind == K_SHOW || r->kind == K_METER ? S.t_mist : S.t_text;
     text_fit(X, y, r->label, lc, L->f, L->VX - 24 - X, on);
     draw_value(L, r, lv, i, y, on);
@@ -258,8 +256,8 @@ unsigned char *panel_picture(void) {
     }
     if (L.pane) draw_pane(&L, page);
     if (msg && *msg) text_fit(L.M, L.H * 0.86f, msg, msg_err ? S.red : S.t_mist, L.fs, L.W - 2 * L.M, true);
-    const char *foot = *S.footer ? S.footer : !S.focus_rows ? "Q E tabs    ↑↓ move    → open    Esc menu"
+    const char *foot = *S.footer ? S.footer : !S.hints ? "" : !S.focus_rows ? "Q E tabs    ↑↓ move    → open    Esc menu"
                      : page && page->parent[0] ? "↑↓ move    ←→ pick    Enter apply    Esc up" : "Q E tabs    ↑↓ move    ←→ pick    Enter apply    Esc back";
-    draw_text(S.crisp, NULL, L.W, L.H, L.M, L.H * 0.92f, foot, S.t_pale, L.fs, 'l', 1);
+    if (*foot) draw_text(S.crisp, NULL, L.W, L.H, L.M, L.H * 0.92f, foot, S.t_pale, L.fs, 'l', 1);
     return S.crisp;
 }

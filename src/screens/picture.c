@@ -1,4 +1,5 @@
 /* screens/picture.c: the picture on the right of the menu. The look's `picture` line says where it comes from:
+ *   none                 nothing (the default): the picture's grains settle into the words
  *   moon                 the moon, drawn here (the old Golem's)
  *   /path/to/file.png    any PNG or JPEG: made grey and fitted into the picture's space
  *   run COMMAND          a script, run in the background each time the menu opens (and every `picture_every`
@@ -86,6 +87,7 @@ void picture_done(bool ok, const char *out) {
 /* ------------------------------------------------------------------ making the picture */
 /* S.pic from the look's `picture` (with sand, S.scene: where its grains go) */
 void make_picture(void) {
+    S.no_pic = false;
     int w = S.W / 2, h = S.H / 2;
     free(S.pic); S.pic = calloc((size_t) w * h, sizeof *S.pic); S.pic_w = w; S.pic_h = h;
     int bw = (int) (w * BOX_W), bh = (int) (h * BOX_H);
@@ -98,6 +100,9 @@ void make_picture(void) {
             pic = from_file(first, bw, bh, &pw, &ph);
             if (!pic) pic = from_text(script_out, bw, bh, &pw, &ph);
         }
+    } else if (!strcmp(src, "none")) {
+        if (!S.scene) S.scene = calloc(N_PIC * 3, sizeof *S.scene);
+        memset(S.scene, 0, sizeof *S.scene * N_PIC * 3); S.no_pic = true; return;   /* S.pic stays black */
     } else if (strcmp(src, "moon")) pic = from_file(src, bw, bh, &pw, &ph);
     if (!pic) { pw = ph = bw < bh ? bw : bh; pic = moon(pw); }   /* the moon, also when the file or script fails */
     int top = (h - ph) / 2, left = (int) (w * BOX_LEFT) + (bw - pw) / 2;

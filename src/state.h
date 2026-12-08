@@ -68,6 +68,8 @@ typedef struct {
     RGB t_void, t_shade, t_mist, t_text, t_pale, red;
     float drift, trans_len, lamp_size, lamp_glow, lamp_speed, shine, night[3];
     bool trans, lamp_on, ring, diamond, night_on;
+    bool hints;
+    bool no_pic;                        /* picture none: menu.c gives the picture's grains to the words */                         /* ? or F1 in the settings: the keys line and the help pane */
     int trans_mode;                    /* sand between pages: 0 off, 1 only when the tab changes, 2 everywhere */
     int n_dust, fps;
     float font_scale;
